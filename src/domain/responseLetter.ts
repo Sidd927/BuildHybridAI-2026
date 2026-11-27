@@ -7,6 +7,7 @@
  * tokens ([PERSON_1], [ADDR_1], ...) and restored only inside the browser.
  */
 import type { CaseAssessment, CaseTrack, PiiEntity } from './types';
+import { exemptionParagraph } from './exemptions';
 import { applyAirlockRedactions } from './piiAirlock';
 import { formatLongDate } from './format';
 import { parseFlexibleDate } from './mathVerifier';
@@ -17,6 +18,8 @@ interface LetterInput {
   entities: PiiEntity[];
   documents: Array<{ name: string; rawText: string }>;
   today?: Date;
+  /** Benefits: exemptions the person ticked (their own statement). */
+  exemptions?: readonly string[];
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -158,7 +161,9 @@ export function buildResponseLetter(input: LetterInput): string {
     .filter((d) => !(track === 'benefits' && /notice/i.test(d.name)))
     .map((d) => cleanDocName(applyAirlockRedactions(d.name, entities).sanitizedText));
 
-  const body = assessment.letterPoints.length > 0 ? assessment.letterPoints.join('\n\n') : 'Please see the enclosed documents.';
+  const exemption = track === 'benefits' ? exemptionParagraph(input.exemptions) : '';
+  const points = exemption ? [exemption, ...assessment.letterPoints] : assessment.letterPoints;
+  const body = points.length > 0 ? points.join('\n\n') : 'Please see the enclosed documents.';
 
   return [
     formatLongDate(todayIso),

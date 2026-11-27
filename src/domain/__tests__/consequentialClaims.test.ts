@@ -8,6 +8,8 @@ import { extractDeadlinesDeterministic, verifyDeterministicMath } from '../mathV
 import { extractPayStub } from '../payExtraction';
 import { buildSampleHousingCase, buildSampleWageCase } from '../sampleCases';
 import type { CaseTrack } from '../types';
+import { exemptionParagraph, noticeExemptionLine, FEDERAL_EXEMPTIONS } from '../exemptions';
+import { buildResponseLetter } from '../responseLetter';
 
 const REF = new Date(2026, 10, 28); // Nov 28, 2026
 
@@ -263,5 +265,57 @@ describe('benefits hours', () => {
     )!;
     expect(stub.hours).toBe(50);
     expect(stub.nonWorkHours?.hours).toBe(58);
+  });
+});
+
+describe('exemptions', () => {
+  it('states only the exemptions the person ticked, in their voice', () => {
+    expect(exemptionParagraph([])).toBe('');
+    expect(exemptionParagraph(['child13'])).toBe(
+      'I believe I am exempt from the community engagement requirement because I am a parent or caregiver of a dependent child age 13 or younger. Please record this exemption and tell me what documentation you need from me.'
+    );
+    expect(exemptionParagraph(['pregnant', 'veteran'])).toMatch(/pregnant or eligible for postpartum coverage; and I am a veteran/);
+    expect(exemptionParagraph(['not-a-real-id'])).toBe('');
+  });
+
+  it('covers every federal exemption group in the CMS fact sheet', () => {
+    expect(FEDERAL_EXEMPTIONS.map((e) => e.id)).toEqual([
+      'child13',
+      'caregiver_disabled',
+      'pregnant',
+      'medical',
+      'treatment',
+      'snap_tanf',
+      'veteran',
+      'tribal',
+      'foster',
+    ]);
+  });
+
+  it('quotes the notice sentence that lists exemption examples', () => {
+    const line = noticeExemptionLine([
+      {
+        name: 'notice.txt',
+        rawText:
+          'Adults must show 80 hours, unless they qualify for an exemption.\nOr tell us if you believe you qualify for an exemption (for example: you are pregnant, or medically frail).',
+      },
+    ]);
+    expect(line?.line).toMatch(/^Or tell us .*for example: you are pregnant, or medically frail\)\.$/);
+  });
+
+  it('adds the exemption to the benefits letter but never to the facts sent to cloud AI', () => {
+    const docs = [
+      {
+        name: 'notice.txt',
+        rawText: 'Proof for the month of October 2026. You must show 80 hours per month or monthly income of at least $580.\nDeadline: December 9, 2026.',
+      },
+    ];
+    const { assessment } = run('benefits', docs);
+    const letter = buildResponseLetter({ track: 'benefits', assessment, entities: [], documents: docs, today: REF, exemptions: ['medical'] });
+    expect(letter).toMatch(/I believe I am exempt/);
+    // letterPoints are what the cloud prompt may receive as verified facts — exemptions are not among them
+    expect(JSON.stringify(assessment)).not.toMatch(/exempt from the community engagement requirement because/);
+    const housing = buildResponseLetter({ track: 'housing', assessment, entities: [], documents: docs, today: REF, exemptions: ['medical'] });
+    expect(housing).not.toMatch(/exempt/);
   });
 });

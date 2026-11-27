@@ -65,7 +65,7 @@ export function StepActionPacket({
   const documents = activeCase.documents;
 
   const verifiedLetter = useMemo(
-    () => buildResponseLetter({ track: activeCase.track, assessment, entities, documents }),
+    () => buildResponseLetter({ track: activeCase.track, assessment, entities, documents, exemptions: activeCase.exemptions }),
     [activeCase.track, assessment, entities, documents]
   );
   const geminiLetter = activeCase.grounded?.draftResponseLetterTemplate?.trim() || '';

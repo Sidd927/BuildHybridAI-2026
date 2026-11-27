@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { errorDetail } from '../../lib/cloudErrors';
 
 const mockGenerateContent = vi.fn();
 
@@ -208,7 +209,7 @@ describe('runCloudGroundedSynthesis — mocked Firebase AI cloud response matrix
         jurisdiction: 'Columbus, Ohio',
         entities: [],
       })
-    ).rejects.toThrow(/Firebase App Check or Auth rejected/i);
+    ).rejects.toThrow(/security check \(Firebase App Check\)/i);
 
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     await expect(
@@ -243,9 +244,13 @@ describe('runCloudGroundedSynthesis — mocked Firebase AI cloud response matrix
     mockGenerateContent.mockRejectedValueOnce(
       new Error('403 App Check token invalid for key=AIzaSyDummyExampleSecretKeyValue99')
     );
-    await expect(runPlainLanguageSimplify('Clean [PERSON_1]', [])).rejects.toThrow(
-      /\[REDACTED_KEY\]/
-    );
+    const keyErr = await runPlainLanguageSimplify('Clean [PERSON_1]', []).catch((e: unknown) => e);
+    expect(keyErr).toBeInstanceOf(Error);
+    // The person sees plain language with no key; the technical detail keeps the error, key redacted
+    expect((keyErr as Error).message).not.toMatch(/AIza/);
+    expect((keyErr as Error).message).toMatch(/security check/);
+    expect(errorDetail(keyErr)).toMatch(/\[REDACTED_KEY\]/);
+    expect(errorDetail(keyErr)).not.toMatch(/AIza/);
 
     mockGenerateContent.mockResolvedValueOnce({
       response: {

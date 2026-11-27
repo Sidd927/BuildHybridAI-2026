@@ -193,6 +193,18 @@ describe('firestoreCases Auth, scrubbing & rules compliance', () => {
     expect(JSON.stringify(packetPayload)).not.toContain('Maria L. Alvarez');
   });
 
+  it('never writes the person’s exemption answers (health and family details) to Firestore', async () => {
+    mockFirebaseState.auth = { currentUser: { uid: 'anon_uid_ex' } };
+    mockSetDoc.mockResolvedValue(undefined);
+    const sample = { ...makeReadyCase(), exemptions: ['pregnant', 'medical', 'treatment'] };
+    await syncSanitizedCaseToFirestore(sample);
+    await createSanitizedIntakePacket(sample);
+    for (const [, payload] of mockSetDoc.mock.calls) {
+      const json = JSON.stringify(payload);
+      expect(json).not.toMatch(/exempt|pregnan|medical|treatment|frail/i);
+    }
+  });
+
   it('rejects malformed share codes matching firestore.rules ^sd_[A-Za-z0-9]{16,48}$ and cleans up synced artifacts safely', async () => {
     await expect(fetchSanitizedIntakePacket('sd_short123')).rejects.toThrow(/Invalid Legal-Aid Intake Share Code/i);
 

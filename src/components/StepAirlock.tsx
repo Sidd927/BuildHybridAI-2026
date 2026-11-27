@@ -2,6 +2,9 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { ShieldCheck, Calculator, Cloud, Plus, Lock, ArrowRight, ShieldAlert, Clock } from 'lucide-react';
 import type { CaseAssessment, CaseRecord, ConfirmationState, PiiEntity } from '../domain/types';
 import { AnswerCard } from './AnswerCard';
+import { ExemptionCheck } from './ExemptionCheck';
+import { HandoffStrip } from './HandoffStrip';
+import { noticeExemptionLine } from '../domain/exemptions';
 import { daysLeftPhrase, formatLongDate } from '../domain/format';
 
 interface StepAirlockProps {
@@ -14,6 +17,8 @@ interface StepAirlockProps {
   busySimplify: boolean;
   simplified: { text: string; source: 'on_device' | 'in_cloud' | 'unavailable' } | null;
   cloudError: string | null;
+  /** Technical detail for whoever runs the app (raw error, setup fix). */
+  cloudErrorDetail?: string | null;
   onToggleEntity: (entityId: string) => void;
   onAddCustomEntity: (phrase: string) => void;
   onSimplifyPlainLanguage: () => void;
@@ -21,6 +26,8 @@ interface StepAirlockProps {
   onQueueOfflineSync: () => void;
   onProceedToPacket: () => void;
   onConfirm: (key: string, state: ConfirmationState) => void;
+  onToggleExemption: (id: string) => void;
+  onOpenLedger: () => void;
   onResetConfirmations: () => void;
 }
 
@@ -70,6 +77,7 @@ export function StepAirlock({
   busySimplify,
   simplified,
   cloudError,
+  cloudErrorDetail,
   onToggleEntity,
   onAddCustomEntity,
   onSimplifyPlainLanguage,
@@ -78,6 +86,8 @@ export function StepAirlock({
   onProceedToPacket,
   onConfirm,
   onResetConfirmations,
+  onToggleExemption,
+  onOpenLedger,
 }: StepAirlockProps) {
   const [customPhrase, setCustomPhrase] = useState('');
   const triage = activeCase.triage;
@@ -119,6 +129,21 @@ export function StepAirlock({
       ? `Checked on this device · Gemini Nano + exact math · ${triage.latencyMs} ms`
       : `Checked on this device · exact math · ${triage.latencyMs} ms`;
 
+  const exemptionPanel =
+    activeCase.track === 'benefits' ? (
+      <ExemptionCheck
+          selected={activeCase.exemptions ?? []}
+          onToggle={onToggleExemption}
+          defaultOpen={assessment.status !== 'likely_meets'}
+          noticeLine={noticeExemptionLine(activeCase.documents)}
+          deadlineText={
+            assessment.primaryDeadline && assessment.primaryDeadline.daysRemaining >= 0
+              ? `before ${formatLongDate(assessment.primaryDeadline.dateISO)}`
+              : undefined
+          }
+        />
+    ) : null;
+
   return (
     <section aria-labelledby="answer-headline" className="step-stack">
       <AnswerCard
@@ -131,6 +156,11 @@ export function StepAirlock({
         onConfirm={onConfirm}
         onResetConfirmations={onResetConfirmations}
       />
+
+      {/* When the answer isn't a clear yes, exemptions come first: they may make the proof unnecessary */}
+      {assessment.status !== 'likely_meets' && exemptionPanel}
+      <HandoffStrip activeCase={activeCase} cloudFailed={Boolean(cloudError)} busyCloud={busyCloud} onOpenLedger={onOpenLedger} />
+      {assessment.status === 'likely_meets' && exemptionPanel}
 
       <details className="panel disclosure">
         <summary>
@@ -295,7 +325,13 @@ export function StepAirlock({
             <div role="alert" className="error-banner" style={{ marginTop: '1rem' }}>
               <div>
                 <ShieldAlert size={15} aria-hidden="true" style={{ verticalAlign: -2, marginInlineEnd: 5 }} />
-                <strong>Cloud step didn’t run:</strong> {cloudError}
+                <strong>The cloud step didn’t run.</strong> {cloudError}
+                {cloudErrorDetail && (
+                  <details className="error-detail">
+                    <summary>Technical details (for whoever runs this app)</summary>
+                    <pre>{cloudErrorDetail}</pre>
+                  </details>
+                )}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                 {firebaseConfigured && online ? (

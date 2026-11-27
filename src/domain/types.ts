@@ -231,6 +231,9 @@ export interface CaseRecord {
   syncedToFirestoreAt?: string;
   /** The person's answers to "is this number right?" keyed by ConfirmItem.key. Stays on the device. */
   confirmations?: Record<string, ConfirmationState>;
+  /** Exemptions the person says apply to them (ids from exemptions.ts). Stays on the device; used only
+   * in their own letter — never sent to cloud AI or a share link. */
+  exemptions?: string[];
   updatedAt: string;
 }
 

@@ -530,9 +530,9 @@ export async function runPlainLanguageSimplify(
     res = await model.generateContent(prompt);
   } catch (err) {
     throw formatFirebaseCloudError(err, {
-      operation: 'Plain-language rewrite request',
+      operation: 'The simpler explanation',
       timeoutSec: 25,
-      offlineFallback: 'Your local deterministic summary above remains complete.',
+      offlineFallback: 'Your answer above is complete without it.',
     });
   }
   const latencyMs = Math.round(performance.now() - started);
@@ -543,8 +543,8 @@ export async function runPlainLanguageSimplify(
     simplifiedText = res.response.text().trim();
   } catch (err) {
     throw formatFirebaseCloudError(err, {
-      operation: 'Plain-language rewrite response',
-      offlineFallback: 'Your local deterministic summary above remains complete.',
+      operation: 'The simpler explanation',
+      offlineFallback: 'Your answer above is complete without it.',
     });
   }
   if (!simplifiedText) {
@@ -795,16 +795,16 @@ ${outboundBrief}
         searchUnavailable = true;
       } catch (fallbackErr) {
         throw formatFirebaseCloudError(fallbackErr, {
-          operation: 'Cloud research request',
+          operation: 'Rules research',
           timeoutSec: 45,
-          offlineFallback: 'Your on-device results and response letter are still available.',
+          offlineFallback: 'Your answer and response letter don’t need it.',
         });
       }
     } else {
       throw formatFirebaseCloudError(err, {
-        operation: 'Cloud research request',
+        operation: 'Rules research',
         timeoutSec: 45,
-        offlineFallback: 'Your on-device results and response letter are still available.',
+        offlineFallback: 'Your answer and response letter don’t need it.',
       });
     }
   }

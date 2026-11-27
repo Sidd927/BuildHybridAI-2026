@@ -5,58 +5,75 @@ function sanitizeErrorFragment(raw: string): string {
 }
 
 /**
- * Normalizes Firebase AI, App Check, Auth, and Firestore exceptions into clear,
- * actionable user messages without exposing keys, debug tokens, or case PII.
+ * A cloud failure explained twice: `message` in plain language for the person using the app, and
+ * `detail` for whoever runs the app (the raw, key-scrubbed error and how to fix the setup).
+ */
+export class CloudStepError extends Error {
+  readonly detail: string;
+  constructor(message: string, detail: string) {
+    super(message);
+    this.name = 'CloudStepError';
+    this.detail = detail;
+  }
+}
+
+/** Technical detail for an error, when it has one. */
+export function errorDetail(err: unknown): string | null {
+  return err instanceof CloudStepError ? err.detail : null;
+}
+
+/**
+ * Normalizes Firebase AI, App Check, Auth, and Firestore exceptions into a plain-language message
+ * plus technical detail, without exposing keys, debug tokens, or case data.
  */
 export function formatFirebaseCloudError(
   err: unknown,
   options: {
+    /** What the person asked for, e.g. "Rules research". */
     operation: string;
     timeoutSec?: number;
     offlineFallback?: string;
   }
 ): Error {
   const rawMessage = err instanceof Error ? err.message : String(err);
-  const safeMessage = sanitizeErrorFragment(rawMessage);
+  const safeMessage = sanitizeErrorFragment(rawMessage).slice(0, 600);
   const fallbackSuffix = options.offlineFallback ? ` ${options.offlineFallback}` : '';
+  const make = (message: string, fix?: string) =>
+    new CloudStepError(`${message}${fallbackSuffix}`.trim(), `${safeMessage}${fix ? `\n\nSetup: ${fix}` : ''}`);
 
   if (/abort|timeout|timed out|deadline-exceeded/i.test(safeMessage)) {
-    return new Error(
-      `${options.operation} timed out after ${options.timeoutSec ?? 30}s.${fallbackSuffix}`.trim()
-    );
+    return make(`${options.operation} timed out after ${options.timeoutSec ?? 30}s — Gemini didn’t answer in time.`);
   }
 
   if (/app.?check|401|403|unauthenticated|appcheck/i.test(safeMessage)) {
-    return new Error(
-      `Firebase App Check or Auth rejected ${options.operation} (${safeMessage}). Register your localhost App Check debug token (dev) or configure VITE_RECAPTCHA_ENTERPRISE_SITE_KEY (Hosting) in Firebase Console.${fallbackSuffix}`.trim()
+    return make(
+      `${options.operation} was turned away by the cloud service’s security check (Firebase App Check), so it didn’t run.`,
+      'register an App Check debug token for local development, or a reCAPTCHA Enterprise/v3 site key for the hosted app (VITE_RECAPTCHA_ENTERPRISE_SITE_KEY or VITE_RECAPTCHA_V3_SITE_KEY), in Firebase Console → App Check.'
     );
   }
 
   if (/permission-denied|insufficient permissions/i.test(safeMessage)) {
-    return new Error(
-      `Firestore rejected ${options.operation} (permission-denied). Verify anonymous auth is enabled, firestore.rules are deployed, and no raw SSNs/emails remain in metadata.${fallbackSuffix}`.trim()
+    return make(
+      `${options.operation} was refused by the server.`,
+      'verify Anonymous Auth is enabled, firestore.rules are deployed, and no identifiers remain in the payload.'
     );
   }
 
   if (/auth\/operation-not-allowed|admin-restricted-operation/i.test(safeMessage)) {
-    return new Error(
-      'Anonymous Authentication is disabled in Firebase Console. Enable Build -> Authentication -> Sign-in method -> Anonymous.'
+    return new CloudStepError(
+      'Anonymous Authentication is disabled for this app, so cloud features can’t start.',
+      `${safeMessage}\n\nSetup: Firebase Console → Build → Authentication → Sign-in method → Anonymous.`
     );
   }
 
   if (/429|resource.?exhausted|quota/i.test(safeMessage)) {
-    return new Error(
-      `${options.operation} reached a temporary rate or quota limit. Retry shortly or continue offline.${fallbackSuffix}`.trim()
-    );
+    return make(`${options.operation} reached a temporary rate or quota limit. Try again in a minute.`);
   }
 
   if (/network-request-failed|failed to fetch|ERR_NAME_NOT_RESOLVED|unavailable/i.test(safeMessage)) {
-    return new Error(
-      `${options.operation} could not reach Firebase Cloud over the network.${fallbackSuffix}`.trim()
-    );
+    return make(`${options.operation} couldn’t reach the cloud service over the network.`);
   }
 
-  return err instanceof Error && safeMessage === rawMessage
-    ? err
-    : new Error(`${options.operation} failed: ${safeMessage}${fallbackSuffix}`);
+  if (err instanceof CloudStepError) return err;
+  return make(`${options.operation} didn’t work this time.`);
 }

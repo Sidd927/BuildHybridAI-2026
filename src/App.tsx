@@ -17,6 +17,7 @@ import {
 } from './domain/sampleCases';
 import { applyAirlockRedactions, mergePiiEntities, scrubTextForOutbound } from './domain/piiAirlock';
 import { assessCase } from './domain/caseAssessment';
+import { errorDetail } from './lib/cloudErrors';
 import type {
   CaseRecord,
   CaseTrack,
@@ -158,7 +159,17 @@ export function App() {
     source: 'on_device' | 'in_cloud' | 'unavailable';
   } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudError, setCloudErrorMessage] = useState<string | null>(null);
+  const [cloudErrorDetail, setCloudErrorDetail] = useState<string | null>(null);
+  const setCloudError = (err: unknown) => {
+    if (err === null) {
+      setCloudErrorMessage(null);
+      setCloudErrorDetail(null);
+      return;
+    }
+    setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+    setCloudErrorDetail(errorDetail(err));
+  };
   const [syncError, setSyncError] = useState<string | null>(null);
   const [stepHint, setStepHint] = useState<string | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState<string>('');
@@ -500,6 +511,18 @@ export function App() {
     );
   }
 
+  function handleToggleExemption(id: string) {
+    if (!activeCase) return;
+    const current = activeCase.exemptions ?? [];
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    persistCase({ ...activeCase, exemptions: next.length > 0 ? next : undefined });
+    setLiveStatusMsg(
+      next.length > current.length
+        ? 'Added. Your response letter now says you believe you’re exempt.'
+        : 'Removed from your letter.'
+    );
+  }
+
   function handleResetConfirmations() {
     if (!activeCase) return;
     persistCase({ ...activeCase, confirmations: undefined });
@@ -676,7 +699,7 @@ export function App() {
         telemetry: [telemetry, ...cur.telemetry],
       }));
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : String(err));
+      setCloudError(err);
     } finally {
       setBusySimplify(false);
     }
@@ -725,7 +748,7 @@ export function App() {
       }
       setLiveStatusMsg('Rules research is ready.');
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : String(err));
+      setCloudError(err);
     } finally {
       setBusyCloud(false);
     }
@@ -1087,6 +1110,7 @@ export function App() {
                 busySimplify={busySimplify}
                 simplified={simplifiedPlainText}
                 cloudError={cloudError}
+                cloudErrorDetail={cloudErrorDetail}
                 onToggleEntity={handleToggleEntity}
                 onAddCustomEntity={handleAddCustomEntity}
                 onSimplifyPlainLanguage={handleSimplifyPlainLanguage}
@@ -1095,6 +1119,8 @@ export function App() {
                 onProceedToPacket={() => setStep('packet')}
                 onConfirm={handleConfirmFigure}
                 onResetConfirmations={handleResetConfirmations}
+                onToggleExemption={handleToggleExemption}
+                onOpenLedger={() => setInspectorOpen(true)}
               />
             )}
 
