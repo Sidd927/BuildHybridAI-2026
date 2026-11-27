@@ -59,7 +59,7 @@ export interface StatedPayment {
 }
 
 const PAID_RE = new RegExp(
-  `(?:\\b(I|we|tenant|renter)\\s+)?(?:have\\s+|had\\s+)?(?:already\\s+)?paid\\s+(?:(?:the\\s+|my\\s+)?(?:landlord|rent|balance|manager|property\\s+manager|them|him|her)\\s+|in\\s+full\\s+|a\\s+partial\\s+(?:payment\\s+of\\s+)?|partial\\s+)?${AMOUNT}[^.\\n]{0,80}?\\bon\\s+${DATE}`,
+  `(?:\\b(I|we|tenant|renter)\\s+)?(?:have\\s+|had\\s+)?(?:already\\s+)?paid\\s+(?:(?:the\\s+|my\\s+)?(?:landlord|rent|balance|manager|property\\s+manager|them|him|her)\\s+|in\\s+full\\s+|a\\s+partial\\s+(?:payment\\s+of\\s+)?|partial\\s+)?(?:of\\s+)?${AMOUNT}[^.\\n]{0,80}?\\bon\\s+${DATE}`,
   'gi'
 );
 const RECEIPT_RE = new RegExp(

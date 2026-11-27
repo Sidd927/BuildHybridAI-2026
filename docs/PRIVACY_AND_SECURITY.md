@@ -17,6 +17,9 @@
 | Local-only fields (raw source lines) copied into cloud payloads | Firestore payloads built from an explicit field allow-list, not object spreads | **Fixed** (unit-tested) |
 | An AI's reading of a photo treated as fact | Text transcribed by Gemini Nano is tagged `ai_transcription`; every figure from it requires the person's confirmation | **Added** (mocked Nano test) |
 | A misleading document changes the answer (e.g. a letter saying "Gross pay $5,000", a duplicate stub, a stub from another month) | Pay stubs require several independent features; duplicates counted once; out-of-month pay excluded; conflicts flagged; uncertain figures need confirmation | **Fixed** — previously produced a false "you likely meet the requirement" |
+| Exemption answers (pregnancy, medical frailty, treatment programs) leaving the device | Stored only in the local case record; added only to the rule-based letter on the device; not part of the facts sent to cloud AI; not in the Firestore allow-list | **Added** (unit-tested: Firestore payload and cloud facts contain no exemption text) |
+| A name detector swallowing the next label ("Devon K. Brooks   SSN") so letters misname the person | Label words (SSN, DOB, ID, Address, …) can't be part of a name | **Fixed** — found with the landing privacy check |
+| Raw errors shown to the person (URLs, environment variable names) | Plain-language message; the raw error (keys redacted) and setup fix only behind "Technical details" | **Fixed** |
 | Identifier written to Firestore | Same guard on the JSON payload + Firestore rules reject SSN/routing/email/phone patterns and unknown fields | Verified live (payload scan, rules deployed) |
 | Prompt injection inside a document ("ignore previous instructions…", phishing links) | Document text fenced as untrusted; system instruction; numbers constrained to verified facts; non-source links flagged; figure check; no tool/function calling exposed | Partially verified (unit tests on output handling); model compliance not guaranteed |
 | Malicious PDF | PDF.js upgraded to 6.5.438 (fixes GHSA-hq66-cqwq-w95j, arbitrary JS on malicious PDF), XFA off, no font-face injection, 15 MB / 40-page caps | Dependency verified; no exploit test |
@@ -39,7 +42,8 @@ Every one of these is recorded in the privacy ledger with byte count, SHA-256, a
 
 ## Honest limits
 
-- **Medical information** (diagnoses, conditions) is not detected automatically; hide it with "Hide something else" before approving.
+- **Medical information** (diagnoses, conditions) in documents is not detected automatically; hide it with "Hide something else" before approving. (Exemption answers the person ticks are never sent anywhere.)
+- **The landing page privacy check** runs only the deterministic rules (no Gemini Nano), so it shows the floor of what is detected, not the ceiling.
 - **Browser history** keeps share-link URLs (`?intake=sd_…`) visited on this device; the code reveals only de-identified data and stops working once deleted.
 - **Copying the letter** puts your re-hydrated details on the clipboard — that's your action, but worth knowing on a shared computer.
 - **Detection is pattern-based when Gemini Nano is off.** Unlabeled names in free text ("tell Sam at the corner store"), uncommon ID formats, and some organization names without a legal suffix (e.g. "Eastside Community Food Pantry") can be missed. That is why the person reviews the de-identified text and can hide anything before approving. The tool reduces risk; it cannot guarantee zero identifying information.

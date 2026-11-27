@@ -337,3 +337,14 @@ describe('days left are counted from today, not from when the documents were che
     expect(assessment.facts.find((f) => f.id === 'fact_deadline')?.label).toBe('Deadline (passed)');
   });
 });
+
+describe('payment phrasing', () => {
+  it('“We paid rent of $1,450 on November 1” is the tenant’s payment; a landlord’s own bill is not', () => {
+    const { letter } = run('housing', [
+      { name: 'note.txt', rawText: 'We paid rent of $1,450.00 on November 1, 2026 by money order.' },
+    ]);
+    expect(letter).toMatch(/On November 1, 2026, I paid \$1,450\.00/);
+    const landlord = run('housing', [{ name: 'notice.txt', rawText: 'We paid the water bill of $120.00 on November 2, 2026.' }]);
+    expect(landlord.letter).not.toMatch(/I paid/);
+  });
+});

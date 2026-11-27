@@ -91,3 +91,21 @@
 **Built:** `payExtraction.ts` (classification, arithmetic self-consistency, corroboration, month attribution, duplicates/conflicts, OCR repair, provenance, source lines, confidence) on top of `dates.ts`; uncertainty-aware assessment with person confirmations stored on-device; confirm UI quoting the exact line; PDF line reconstruction; sample real PDF + one-click example; airlock patterns + guard rules; on-device-only speech; Firestore field allow-lists; SW precaching of lazy chunks via `asset-manifest.json`.
 
 **Verification:** 126 tests / 14 files; build clean; production build under hosting-emulator CSP: offline reload + real PDF parse → correct combined answer, 0 external requests, 0 CSP violations; real-PDF de-identification 0/10 markers; axe 0 violations on 10 states (1440 + 375 px); erase audit clean. Cloud AI still blocked by App Check token; Nano still mocked.
+
+## 2026-11-28 (round 3) — Hostile audit of consequential claims, visible hybrid handoff, exemptions
+
+**Primary-source check:** Devpost update (Nov 28) — "make Firebase AI Logic and the on-device/cloud handoff easy to see"; submission needs a public repo with license, setup instructions and Firebase AI Logic in code, a ~3-minute public YouTube video, a text description; a working demo link is optional but preferred. CMS fact sheet (June 1, 2026) — nine exemption groups.
+
+**Findings (each reproduced with a probe before fixing):**
+- Housing letter claimed "On November 1, 2026, I paid $1,450.00" from a landlord's "You have not paid $1,450.00 due on November 1"; claimed a written repair request from "Repairs … will be scheduled on December 1".
+- Wage letter claimed off-the-clock work from an employer's "meal breaks of 0.5 hours unpaid" policy.
+- A pay stub's "W-2 will be available by December 5" hid a passed notice deadline ("Respond by December 5 · 7 days left").
+- Days left were frozen at check time (stale on reopen, in the case list, share packets, and the share viewer).
+- Unlabeled "hours, then rate" columns → "overtime may be underpaid by $1,390.50"; "OT Premium" half-time lines → "$578.25"; overtime at 1.2× described as "the same as my regular rate"; premium/differential hours would have counted toward the 80-hour option.
+- Name detection captured a following label ("Devon K. Brooks   SSN").
+- Cloud failures showed raw URLs and environment-variable names to the person; the landing "live" privacy demo was hard-coded markup.
+- Step-label color transition briefly dropped contrast (axe).
+
+**Built:** deadline kinds + source sentences + `withLiveCountdown`; `personStatements.ts`; OT-premium kind, cross-line column-order inference, work-hours-only counting; `exemptions.ts` + `ExemptionCheck`; `HandoffStrip`; `LivePrivacyCheck` on the landing page; `CloudStepError` with plain message + technical detail; mobile top-bar short labels; SW cache v5.
+
+**Verification:** 154 tests / 15 files; `tsc -b` clean; production build passing. Production build under the hosting emulator (real CSP): 0 external requests, 0 CSP violations, 0 console errors through landing → live check → Medicaid answer → exemption → letter → housing answer; axe 0 violations on 6 states (1440 + 375 px); offline reload → answer. Real cloud call from the dev server → App Check 401 → new plain-language message. Gemini Nano: in-app Chrome 156 reports `LanguageModel.availability() = "unavailable"` (fallback path exercised; live Nano still unverified).

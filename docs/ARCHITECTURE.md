@@ -29,13 +29,13 @@ flowchart TD
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| Domain (pure, no SDK imports) | `src/domain/*` | Normalization, PII detection/redaction/guard, dates, source-linked pay/activity extraction, arithmetic checks, case assessment, letter builder, figure check, routing policy, types |
+| Domain (pure, no SDK imports) | `src/domain/*` | Normalization, PII detection/redaction/guard, dates and deadline kinds, source-linked pay/activity extraction, the person's own statements (`personStatements.ts`), Medicaid exemptions (`exemptions.ts`), arithmetic checks, case assessment, letter builder, figure check, routing policy, types |
 | Services | `src/services/hybridAi.ts` | Builds every Firebase AI Logic model through the routing policy; records the privacy ledger (egress bytes, SHA-256, payload) |
 | | `src/services/firestoreCases.ts` | Anonymous auth, de-identified sync, share packets, deletion with an offline retry queue |
 | Lib | `src/lib/firebase.ts` | Firebase init, App Check provider selection, memory-only Firestore cache |
 | | `src/lib/vaultDb.ts` | IndexedDB vault for cases (the only persistent local store) |
 | | `src/lib/pdfLocal.ts` | Hardened in-browser PDF text extraction |
-| UI | `src/App.tsx`, `src/components/*` | Four-step flow, answer card, privacy check, letter, privacy ledger |
+| UI | `src/App.tsx`, `src/components/*` | Four-step flow, answer card, exemption checklist, handoff strip (`HandoffStrip.tsx`, built from the ledger), privacy check, letter, privacy ledger, landing privacy check running the real engine (`LivePrivacyCheck.tsx`) |
 | Offline | `public/sw.js` | Precaches the app shell, built JS/CSS, fonts, and lazily loaded chunks (PDF.js + worker, via `asset-manifest.json`); never caches case data or cross-origin responses |
 | Speech | `src/lib/speech.ts` | Read-aloud restricted to on-device voices |
 
@@ -49,6 +49,12 @@ flowchart TD
 4. **Month attribution** — pay periods are matched to the month the notice asks about; out-of-month stubs are excluded, straddling periods and pay-date-only stubs are downgraded, duplicates are counted once, overlapping conflicts are flagged.
 5. **Provenance** — OCR-repaired text (O→0) and text transcribed from a photo by Gemini Nano are always downgraded to "please confirm".
 6. **PDF structure** — `pdfLocal.ts` rebuilds visual lines from PDF.js item positions so table rows survive.
+
+**Pay-stub columns.** When a line can't say which number is the rate, the order is decided for all lines at once: a total-hours figure that matches only one reading wins; otherwise, a reading where overtime is paid below straight time is treated as a misread (this picks the column order only — a 1.0× overtime rate still reads as underpaid). "OT premium" lines are checked as half-time premiums, and premium, shift-differential, and leave hours are not counted as work hours.
+
+**Deadlines.** Each date is classified by the phrase that introduces it: a response deadline ("Deadline:", "must … by", "send … by", "no later than", "request a hearing by"), a period counted from the notice date, a payment due date, a hearing, the consequence of not responding, or a date merely mentioned (any date on a pay stub). The person's deadline is the strongest kind found; a weaker, later date never hides a stronger one that has passed, extra dates are disclosed, and every deadline quotes its sentence. Days left are recomputed from today whenever they are shown (`withLiveCountdown`).
+
+**Statements in the person's voice.** A letter may say "I paid…", "I asked in writing for a repair…", or "I worked … off the clock" only when the person said so — in a first-person sentence or a section they marked as their note — never from a landlord's or employer's text. Negations, bounced checks, and landlords scheduling repairs are excluded, and "written" and "not fixed" are claimed only when the person's words say so (`personStatements.ts`).
 
 `caseAssessment.ts` then applies one rule: a favourable verdict requires every figure it rests on to be high-confidence or confirmed by the person (`CaseRecord.confirmations`, stored only on the device). Uncertain figures become "please confirm" items that quote the exact line; parse failures are reported as "we couldn't read this", never as a shortfall. Letters include only high-confidence or confirmed figures.
 

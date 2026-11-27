@@ -14,7 +14,7 @@ Built with **Firebase AI Logic hybrid inference** (Gemini Nano on-device in Chro
 
 States must start enforcing the new federal Medicaid community engagement requirement **no later than January 1, 2027**. In 43 states and D.C., adults 19–64 in the expansion group must show **80 hours a month** of work or other activities — or income of **at least 80 × the federal minimum wage ($580/month in 2026)** — and people who don't show compliance within 30 days may be denied or disenrolled ([CMS fact sheet](https://www.cms.gov/newsroom/fact-sheets/medicaid-community-engagement-requirement-certain-individuals-interim-final-rule-comment-period-cms)).
 
-Many people will qualify and still have to *prove* it, on a deadline, using documents full of identifiers. The built-in example shows the core problem: Maria has 68.5 documented hours (short of 80) — but her pay stub shows $705.39, so she already qualifies through the income option. ShieldDocket says so in the first second, and writes the letter that proves it.
+Many people will qualify and still have to *prove* it, on a deadline, using documents full of identifiers. The built-in example shows the core problem: Maria has 68.5 documented hours (short of 80) — but her pay stub shows $705.39, so she likely already meets the requirement through the income option. ShieldDocket says so in the first second, and writes the letter that proves it. Others don't need to prove hours at all: ShieldDocket lists the federal exemptions (a child 13 or younger, pregnancy, medical frailty, treatment programs, and more) as a private checklist, and a tick goes only into the person's own letter.
 
 The same engine handles two more situations where the math matters: a 3-day eviction notice with a 23.9% late fee and an uncredited $600 payment, and a pay stub that pays overtime at 1.0× instead of 1.5×.
 
@@ -31,10 +31,13 @@ ShieldDocket does not choose "on-device or cloud" per call site. Every AI task i
 | Explain it in plain language | De-identified brief | `PREFER_ON_DEVICE` | Cloud `gemini-3.5-flash-lite`, after the egress guard |
 | Research rules & draft next steps | De-identified brief + city/state | `ONLY_IN_CLOUD` (`gemini-4-hydrogen` + Google Search) | Rule-based letter on the device |
 
+**The handoff is visible in the app.** Under every answer, *Where your case was handled* shows each step, where it ran (on this device or in the cloud), the person's approval gate between them, and how many bytes left the device — built from the privacy ledger, not from a diagram.
+
 Deterministic code — not AI — decides whether a threshold is met. AI explains, researches, and drafts; the device checks its work:
 
 - **The answer** ([`caseAssessment.ts`](src/domain/caseAssessment.ts)) is computed from exact arithmetic and dates found in the documents. It works offline and cannot hallucinate.
 - **It is never confident without evidence.** [`payExtraction.ts`](src/domain/payExtraction.ts) reads real pay-stub layouts (year-to-date columns, "hours @ rate", one-line PDF text, weekly/semimonthly stubs) by checking that rate × hours = amount, and records the exact line and a confidence for every figure. Duplicates are counted once, pay from the wrong month is set aside, a letter that merely mentions "gross pay" is not a pay stub, and anything uncertain — OCR repairs, year-to-date ambiguity, text that Gemini Nano read from a photo — becomes **"please confirm this number"**, quoting the line it came from. A parsing failure is reported as "we couldn't read this", never as "you're short".
+- **It never says what the person didn't say.** Statements a letter makes in the person's voice — "I paid $600 on November 12", "I asked in writing for a repair", "I worked 4 hours off the clock" — come only from the person's own words (first person, or their note), never from the landlord's or employer's text ([`personStatements.ts`](src/domain/personStatements.ts)). Deadlines are classified (response deadline, counted period, due date, hearing, consequence, or a date merely mentioned), so a later date on a pay stub can't hide a notice deadline that has passed, and days left are always counted from today.
 - **Figure check** ([`claimCheck.ts`](src/domain/claimCheck.ts)) extracts every amount, hour count, percentage, and date from any letter — including Gemini's draft — and flags anything not found in the person's own documents or verified math.
 - **Privacy ledger** (the right-hand panel) records each call's actual `inferenceSource`, the bytes that left the device, a SHA-256 of the exact payload, and the payload itself, so a reviewer can match it against DevTools.
 
@@ -58,10 +61,12 @@ Full threat model and limits: [`docs/PRIVACY_AND_SECURITY.md`](docs/PRIVACY_AND_
 
 1. Open the workspace — the Medicaid example loads automatically.
 2. Press **Check my documents** — the answer appears in about 20 ms, computed on the device.
-3. Scroll to **Privacy check** to see exactly what the cloud would receive.
+3. Look at **Where your case was handled** (what ran on the device, what could go to the cloud), then **Privacy check** to see exactly what the cloud would receive.
 4. Optional: **Approve & research my rules with Gemini** (cloud), then open the **Privacy ledger** to inspect the payload.
 5. **Make my response packet** → print, copy, or listen. The figure check confirms every number.
 6. Try the uncertainty handling: in Documents, press **Example: add Maria's Oct 1–15 pay stub (real PDF)** — PDF.js reads it on the device and the answer now covers the whole month. Or paste a stub with scanning errors (`Gross pay 48.5O $7O5.39`) and watch ShieldDocket ask you to confirm the number instead of guessing.
+
+On the landing page, **Try the privacy check** runs the real detection, redaction, and egress guard on anything you type — un-hide an SSN and watch the guard refuse to send.
 
 **On-device Gemini Nano** (optional): Chrome desktop 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then use **Download Gemini Nano** in the top bar. Without Nano, the private steps use the on-device rule engine and photos need their key lines typed — nothing falls back to the cloud.
 
@@ -84,7 +89,7 @@ Without Firebase config, everything on the device still works (documents, answer
 ## Test & build
 
 ```bash
-npm test          # 126 Vitest tests incl. a 35-case realistic/adversarial document corpus
+npm test          # 154 Vitest tests incl. realistic/adversarial document corpora
 npm run build     # strict TypeScript + production bundle
 npm run test:live # opt-in: live Firestore rules allow/deny checks with synthetic data + cleanup
 ```
