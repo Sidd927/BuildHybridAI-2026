@@ -6,6 +6,7 @@ interface HandoffStripProps {
   /** The cloud step was tried and failed. */
   cloudFailed: boolean;
   busyCloud: boolean;
+  online: boolean;
   onOpenLedger: () => void;
 }
 
@@ -28,7 +29,7 @@ function kb(bytes: number): string {
  * The on-device / cloud handoff for this case, built from the privacy ledger: which steps ran on this
  * device, where the person's approval sits, what (if anything) went to cloud Gemini, and how much.
  */
-export function HandoffStrip({ activeCase, cloudFailed, busyCloud, onOpenLedger }: HandoffStripProps) {
+export function HandoffStrip({ activeCase, cloudFailed, busyCloud, online, onOpenLedger }: HandoffStripProps) {
   const triage = activeCase.triage;
   if (!triage) return null;
   const events = activeCase.telemetry;
@@ -90,7 +91,9 @@ export function HandoffStrip({ activeCase, cloudFailed, busyCloud, onOpenLedger 
             ? 'Queued until you’re online'
             : cloudFailed
               ? 'Didn’t run — not needed'
-              : 'Optional',
+              : online
+                ? 'Optional'
+                : 'Offline — can wait',
       state: researched ? 'done' : busyCloud ? 'running' : cloudFailed ? 'failed' : queued ? 'waiting' : 'skipped',
       icon: Cloud,
     },
@@ -140,8 +143,12 @@ export function HandoffStrip({ activeCase, cloudFailed, busyCloud, onOpenLedger 
         })}
       </ol>
       <p className="handoff-legend" aria-hidden="true">
-        <span className="handoff-key" data-zone="device" /> On this device — sees your real documents
-        <span className="handoff-key" data-zone="cloud" /> Cloud — sees only the de-identified brief, after you approve
+        <span className="handoff-legend-item">
+          <span className="handoff-key" data-zone="device" /> On this device — sees your real documents
+        </span>
+        <span className="handoff-legend-item">
+          <span className="handoff-key" data-zone="cloud" /> Cloud — sees only the de-identified brief, after you approve
+        </span>
       </p>
     </section>
   );

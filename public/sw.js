@@ -1,6 +1,6 @@
 // ShieldDocket offline shell. Caches only the app's own static files — never case data
 // (cases live in IndexedDB) and never cross-origin responses (Firebase / Gemini calls).
-const CACHE_NAME = 'shielddocket-shell-v4';
+const CACHE_NAME = 'shielddocket-shell-v5';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

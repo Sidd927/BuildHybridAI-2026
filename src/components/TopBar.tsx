@@ -90,7 +90,12 @@ export function TopBar({
                 ? 'On-device AI: download available'
                 : capability.textAvailability === 'downloading'
                   ? `On-device AI: downloading ${downloadingPct ?? 0}%`
-                  : 'On-device AI: off · rules engine'}
+                  : null}
+            {capability.textAvailability === 'unavailable' && (
+              <>
+                <span className="label-long">On-device AI: off · rules engine</span><span className="label-short" aria-hidden="true">Nano off · rules</span>
+              </>
+            )}
           </span>
 
           {capability.textAvailability === 'unavailable' && (
@@ -135,7 +140,11 @@ export function TopBar({
             title="On a library or shared computer: keep cases in memory only, never on disk"
           >
             <Lock size={14} aria-hidden="true" />
-            {publicPcMode ? 'Shared computer: on' : 'Shared computer?'}
+            {publicPcMode ? (
+              <><span className="label-long">Shared computer: on</span><span className="label-short" aria-hidden="true">Shared PC: on</span></>
+            ) : (
+              <><span className="label-long">Shared computer?</span><span className="label-short" aria-hidden="true">Shared PC?</span></>
+            )}
           </button>
 
           <button
@@ -146,7 +155,11 @@ export function TopBar({
             onClick={onToggleInspector}
           >
             <Activity size={14} aria-hidden="true" />
-            {inspectorOpen ? 'Hide privacy ledger' : 'Privacy ledger'}
+            {inspectorOpen ? (
+              <><span className="label-long">Hide privacy ledger</span><span className="label-short" aria-hidden="true">Hide ledger</span></>
+            ) : (
+              <><span className="label-long">Privacy ledger</span><span className="label-short" aria-hidden="true">Ledger</span></>
+            )}
           </button>
 
           <button
@@ -155,7 +168,7 @@ export function TopBar({
             onClick={onOpenPurgeDialog}
           >
             <Trash2 size={14} aria-hidden="true" />
-            Erase everything
+            <span className="label-long">Erase everything</span><span className="label-short" aria-hidden="true">Erase all</span>
           </button>
         </div>
       </div>

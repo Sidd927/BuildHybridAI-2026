@@ -75,6 +75,16 @@ describe('Phase L Full Local Walkthrough Across All 3 Sample Scenarios', () => {
     expect(screen.getByText(/68.50 hrs/i)).toBeTruthy();
     expect(screen.getByText(/\$705\.39 gross pay/i)).toBeTruthy();
 
+    // The on-device / cloud handoff is visible, built from the ledger: nothing has left yet
+    const handoff = document.querySelector('.handoff')!;
+    expect(handoff.textContent).toMatch(/Nothing has left this device/);
+    expect(handoff.querySelector('[data-zone="cloud"]')?.getAttribute('data-state')).toBe('skipped');
+    expect(handoff.querySelector('[data-zone="gate"]')?.getAttribute('data-state')).toBe('waiting');
+
+    // Exemptions: a tick goes into the person's own letter
+    fireEvent.click(screen.getByLabelText(/child 13 or younger/i));
+    expect(document.querySelector('.exemption-next')?.textContent).toMatch(/Your response letter now says you believe you’re exempt/);
+
     // Cloud research is honestly disabled when Firebase is not configured
     expect(
       (screen.getByRole('button', { name: /Approve & research my rules with Gemini/i }) as HTMLButtonElement).disabled
@@ -91,6 +101,7 @@ describe('Phase L Full Local Walkthrough Across All 3 Sample Scenarios', () => {
     const letterSheet = document.querySelector('.print-letter-sheet')!;
     expect(letterSheet.textContent).toContain('Maria L. Alvarez');
     expect(letterSheet.textContent).toContain('3307-118-2290');
+    expect(letterSheet.textContent).toMatch(/I believe I am exempt from the community engagement requirement because I am a parent or caregiver/);
 
     // Toggle to anonymized copy
     fireEvent.click(screen.getByRole('button', { name: /Show placeholder version/i }));

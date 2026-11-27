@@ -159,7 +159,13 @@ export function StepAirlock({
 
       {/* When the answer isn't a clear yes, exemptions come first: they may make the proof unnecessary */}
       {assessment.status !== 'likely_meets' && exemptionPanel}
-      <HandoffStrip activeCase={activeCase} cloudFailed={Boolean(cloudError)} busyCloud={busyCloud} onOpenLedger={onOpenLedger} />
+      <HandoffStrip
+        activeCase={activeCase}
+        cloudFailed={Boolean(cloudError)}
+        busyCloud={busyCloud}
+        online={online}
+        onOpenLedger={onOpenLedger}
+      />
       {assessment.status === 'likely_meets' && exemptionPanel}
 
       <details className="panel disclosure">

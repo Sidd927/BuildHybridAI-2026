@@ -374,7 +374,7 @@
     font-size: 0.83rem;
     line-height: 1.2;
     color: var(--ink-secondary);
-    transition: border-color 140ms ease-out, color 140ms ease-out;
+    transition: border-color 140ms ease-out;
   }
 
   .step-text-col {
@@ -1607,5 +1607,29 @@
 
   .btn {
     min-block-size: 38px;
+  }
+}
+
+/* Short labels for top-bar controls on phones; the long label stays the accessible name */
+.label-short {
+  display: none;
+}
+
+@media (max-width: 660px) {
+  .top-bar .label-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .top-bar .label-short {
+    display: inline;
+  }
+
+  .top-bar .status-pill.cloud {
+    display: none;
   }
 }
