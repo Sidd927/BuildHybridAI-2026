@@ -5,6 +5,7 @@ import { AnswerCard } from './AnswerCard';
 import { ExemptionCheck } from './ExemptionCheck';
 import { HandoffStrip } from './HandoffStrip';
 import { noticeExemptionLine } from '../domain/exemptions';
+import { withLiveCountdown } from '../domain/mathVerifier';
 import { daysLeftPhrase, formatLongDate } from '../domain/format';
 
 interface StepAirlockProps {
@@ -177,7 +178,7 @@ export function StepAirlock({
         </summary>
         {triage.deadlines.length > 0 && (
           <ul className="deadline-list" aria-label="Dates found in your documents">
-            {triage.deadlines.map((dl) => (
+            {withLiveCountdown(triage.deadlines).map((dl) => (
               <li key={dl.id} className="deadline-card">
                 <div>
                   <strong>

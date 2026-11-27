@@ -5,7 +5,7 @@
  * (payExtraction.ts), so every finding carries a confidence and the line it came from.
  */
 import type { CaseTrack, Confidence, DeadlineFinding, MathFinding } from './types';
-import { DATE_TOKEN_SOURCE, MONTH_NAMES, parseDate, toIsoDate } from './dates';
+import { DATE_TOKEN_SOURCE, MONTH_NAMES, isoToDate, parseDate, toIsoDate } from './dates';
 import { extractBenefitsEvidence, extractPayStub } from './payExtraction';
 import { normalizeForPrivacy } from './textNormalize';
 
@@ -58,6 +58,20 @@ function sentenceAround(text: string, start: number, end: number): string {
   if (sentence.length <= 180) return sentence;
   const rel = start - s;
   return `…${sentence.slice(Math.max(0, rel - 60), rel + (end - start) + 60).trim()}…`;
+}
+
+/**
+ * Days left are computed when documents are checked; a person who comes back days later must see the
+ * count from today, not from then. Recompute daysRemaining and urgency from each date.
+ */
+export function withLiveCountdown(deadlines: DeadlineFinding[], today: Date = new Date()): DeadlineFinding[] {
+  const ref = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  return deadlines.map((d) => {
+    const date = isoToDate(d.dateISO);
+    if (!date) return d;
+    const days = Math.round((date.getTime() - ref) / 86400000);
+    return days === d.daysRemaining ? d : { ...d, daysRemaining: days, urgency: urgencyFor(days) };
+  });
 }
 
 export function extractDeadlinesDeterministic(

@@ -1,4 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { withLiveCountdown } from '../domain/mathVerifier';
+import { daysLeftPhrase } from '../domain/format';
+import type { DeadlineFinding } from '../domain/types';
 import { ShieldCheck, ExternalLink, Clock, Calculator } from 'lucide-react';
 import type { SanitizedIntakePacket } from '../services/firestoreCases';
 
@@ -102,7 +105,7 @@ export function IntakeViewerDialog({
                       <span>
                         <strong className="mono">{d.dateISO}</strong> — {d.sourceDoc}
                       </span>
-                      <span className="badge warning">{d.daysRemaining}d left</span>
+                      <span className="badge warning">{daysLeftPhrase(withLiveCountdown([d as DeadlineFinding])[0].daysRemaining)}</span>
                     </li>
                   ))}
                 </ul>

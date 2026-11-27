@@ -1,4 +1,6 @@
 import { Plus, FileText, Home, DollarSign, Trash2, CloudCheck, Clock } from 'lucide-react';
+import { pickPrimaryDeadline } from '../domain/caseAssessment';
+import { withLiveCountdown } from '../domain/mathVerifier';
 import type { CaseRecord, CaseTrack } from '../domain/types';
 
 interface CaseRailProps {
@@ -87,7 +89,7 @@ export function CaseRail({
             <ul className="case-list">
               {cases.map((c) => {
                 const Icon = TRACK_ICON[c.track];
-                const urgent = c.triage?.deadlines[0];
+                const urgent = c.triage ? pickPrimaryDeadline(withLiveCountdown(c.triage.deadlines)).primary : undefined;
                 const isActive = c.id === activeCaseId;
                 return (
                   <li key={c.id} className="case-row">

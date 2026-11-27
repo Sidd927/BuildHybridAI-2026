@@ -17,6 +17,7 @@ import {
 } from './domain/sampleCases';
 import { applyAirlockRedactions, mergePiiEntities, scrubTextForOutbound } from './domain/piiAirlock';
 import { assessCase } from './domain/caseAssessment';
+import { withLiveCountdown } from './domain/mathVerifier';
 import { errorDetail } from './lib/cloudErrors';
 import type {
   CaseRecord,
@@ -176,16 +177,18 @@ export function App() {
 
   const activeCase = cases.find((c) => c.id === activeCaseId) ?? cases[0] ?? null;
 
+  // Recompute "days left" from today's date on every render day, not the day the documents were checked
+  const todayKey = new Date().toDateString();
   const assessment = useMemo(() => {
     if (!activeCase?.triage) return null;
     return assessCase({
       track: activeCase.track,
-      deadlines: activeCase.triage.deadlines,
+      deadlines: withLiveCountdown(activeCase.triage.deadlines),
       mathFindings: activeCase.triage.mathFindings,
       documents: activeCase.documents,
       confirmations: activeCase.confirmations,
     });
-  }, [activeCase?.track, activeCase?.triage, activeCase?.documents, activeCase?.confirmations]);
+  }, [activeCase?.track, activeCase?.triage, activeCase?.documents, activeCase?.confirmations, todayKey]);
 
   const saveToDisk = useCallback((record: CaseRecord) => {
     if (publicPcModeRef.current) return;
@@ -718,14 +721,14 @@ export function App() {
     try {
       const verified = assessCase({
         track: targetCase.track,
-        deadlines: triageSnapshot.deadlines,
+        deadlines: withLiveCountdown(triageSnapshot.deadlines),
         mathFindings: triageSnapshot.mathFindings,
         documents: targetCase.documents,
         confirmations: targetCase.confirmations,
       });
       const { synthesis, telemetry } = await runCloudGroundedSynthesis({
         sanitizedDocuments: triageSnapshot.sanitizedDocuments,
-        deadlines: triageSnapshot.deadlines,
+        deadlines: withLiveCountdown(triageSnapshot.deadlines),
         mathFindings: triageSnapshot.mathFindings,
         track: targetCase.track,
         jurisdiction: targetCase.jurisdiction,

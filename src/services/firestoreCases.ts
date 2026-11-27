@@ -1,4 +1,5 @@
 import { signInAnonymously, signOut, type User } from 'firebase/auth';
+import { withLiveCountdown } from '../domain/mathVerifier';
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { getFirebaseServices } from '../lib/firebase';
 import { formatFirebaseCloudError } from '../lib/cloudErrors';
@@ -88,7 +89,7 @@ function buildSanitizedShareFields(record: CaseRecord) {
     title: safeTitle,
     jurisdiction: safeJurisdiction,
     sanitizedSummary: scrubTextForOutbound(rawSummary, entities).slice(0, 12000),
-    deadlines: (record.triage?.deadlines ?? []).slice(0, 50).map((dl) => ({
+    deadlines: withLiveCountdown(record.triage?.deadlines ?? []).slice(0, 50).map((dl) => ({
       id: dl.id.slice(0, 32),
       dateISO: dl.dateISO.slice(0, 10),
       daysRemaining: dl.daysRemaining,

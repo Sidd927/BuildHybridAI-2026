@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { assessCase } from '../caseAssessment';
-import { extractDeadlinesDeterministic, verifyDeterministicMath } from '../mathVerifier';
+import { extractDeadlinesDeterministic, verifyDeterministicMath, withLiveCountdown } from '../mathVerifier';
 import { extractPayStub } from '../payExtraction';
 import { buildSampleHousingCase, buildSampleWageCase } from '../sampleCases';
 import type { CaseTrack } from '../types';
@@ -317,5 +317,23 @@ describe('exemptions', () => {
     expect(JSON.stringify(assessment)).not.toMatch(/exempt from the community engagement requirement because/);
     const housing = buildResponseLetter({ track: 'housing', assessment, entities: [], documents: docs, today: REF, exemptions: ['medical'] });
     expect(housing).not.toMatch(/exempt/);
+  });
+});
+
+describe('days left are counted from today, not from when the documents were checked', () => {
+  it('a case checked on Nov 28 and reopened on Dec 12 shows the deadline as passed', () => {
+    const docs = [
+      {
+        name: 'notice.txt',
+        rawText: 'Proof for the month of October 2026. You must show 80 hours per month or monthly income of at least $580.\nDeadline: December 9, 2026.',
+      },
+    ];
+    const stored = extractDeadlinesDeterministic(docs, REF);
+    expect(stored[0].daysRemaining).toBe(11);
+    const later = withLiveCountdown(stored, new Date(2026, 11, 12));
+    expect(later[0].daysRemaining).toBe(-3);
+    expect(later[0].urgency).toBe('passed');
+    const assessment = assessCase({ track: 'benefits', deadlines: later, mathFindings: [], documents: docs });
+    expect(assessment.facts.find((f) => f.id === 'fact_deadline')?.label).toBe('Deadline (passed)');
   });
 });
