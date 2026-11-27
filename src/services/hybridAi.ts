@@ -410,7 +410,9 @@ export async function runLocalAirlockTriage(
 
   if (extractedFacts.length === 0) {
     extractedFacts = [
-      ...deadlines.map((d) => `Deadline ${d.dateISO} (${d.daysRemaining}d remaining) in ${d.sourceDoc}`),
+      ...deadlines
+        .filter((d) => d.kind !== 'mention')
+        .map((d) => `${d.kind === 'consequence' ? 'If no response' : d.kind === 'hearing' ? 'Hearing' : d.kind === 'due' ? 'Due date' : 'Deadline'} ${d.dateISO} (${d.daysRemaining}d remaining) in ${d.sourceDoc}`),
       ...mathFindings.map((m) => `${m.label}: ${m.observed} (${m.status.toUpperCase()})`),
     ].slice(0, 6);
   }
@@ -689,11 +691,15 @@ export async function runCloudGroundedSynthesis(params: {
     {
       track: params.track,
       jurisdiction: safeJurisdiction,
-      deadlines: params.deadlines.map((d) => ({
-        dateISO: d.dateISO,
-        daysRemaining: d.daysRemaining,
-        urgency: d.urgency,
-      })),
+      // Only dates that matter to the person, with their kind (an enum — never document text)
+      deadlines: params.deadlines
+        .filter((d) => d.kind !== 'mention')
+        .map((d) => ({
+          dateISO: d.dateISO,
+          daysRemaining: d.daysRemaining,
+          urgency: d.urgency,
+          kind: d.kind ?? 'response',
+        })),
       verifiedFacts: safeVerifiedFacts,
       mathFindings: safeMathFindings,
       sanitizedDocuments: safeSanitizedDocs,

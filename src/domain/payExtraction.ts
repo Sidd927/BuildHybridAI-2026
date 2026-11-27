@@ -23,7 +23,8 @@ import type { Confidence, SourceRef } from './types';
 export type { Confidence, SourceRef };
 
 export interface EarningsLine {
-  kind: 'regular' | 'overtime' | 'doubletime' | 'other';
+  /** premium: an overtime *premium* line (the extra half-time only; the hours are already in regular). */
+  kind: 'regular' | 'overtime' | 'doubletime' | 'premium' | 'other';
   label: string;
   rate?: number;
   hours?: number;
@@ -32,6 +33,8 @@ export interface EarningsLine {
   arithmeticOk: boolean | null;
   /** Whether we know which number is the rate and which is the hours. */
   rateHoursOrderKnown: boolean;
+  /** How the order was decided when the line itself didn't say ('total_hours' or 'overtime_rate'). */
+  orderInferredFrom?: 'total_hours' | 'overtime_rate';
   source: SourceRef;
 }
 
@@ -44,7 +47,11 @@ export interface PayStub {
   lines: EarningsLine[];
   gross?: { amount: number; source: SourceRef; corroborated: boolean };
   net?: { amount: number; source: SourceRef };
+  /** Hours worked: regular + overtime + double-time lines (premium, shift-differential and leave lines
+   * repeat hours already counted or are not work, so they are left out). */
   hours?: number;
+  /** Hours on lines that were not counted as work (leave, premium, differential), with their labels. */
+  nonWorkHours?: { hours: number; labels: string[] };
   frequency?: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'other';
   ocrRepaired: boolean;
   confidence: Confidence;
@@ -59,6 +66,7 @@ const LABEL_SPLIT =
   /(?=\b(?:Regular|Overtime|Double\s*time|Holiday|Vacation|Bonus|Gross\s+(?:pay|earnings|wages)|Total\s+gross|Net\s+pay|Pay\s+period|Period\s+(?:begin|beginning|start|ending|end)|Pay\s+date|Check\s+date|Deductions|Federal|Social\s+Security|Medicare|State\s+tax|Employee\b|Earnings\s+statement)\b)/gi;
 
 const KIND_PATTERNS: Array<{ kind: EarningsLine['kind']; re: RegExp }> = [
+  { kind: 'premium', re: /^(?:(?:ot|o\/t|overtime)\s*-?\s*prem(?:ium)?\b|prem(?:ium)?\s*(?:ot|overtime|pay)?\b|half\s*-?\s*time\b)/i },
   { kind: 'doubletime', re: /^(?:double\s*-?\s*time|dbl\s*time|dt\b|ot\s*2(?:\.0)?\s*x?\b)/i },
   { kind: 'overtime', re: /^(?:over\s*-?\s*time|o\/t\b|ot\b)/i },
   { kind: 'regular', re: /^(?:regular|reg\b|reg\.|hourly|base\s*(?:pay|wages|rate)|straight\s*time|wages\b|salary)/i },
@@ -222,6 +230,66 @@ function frequencyFor(days: number): PayStub['frequency'] {
   return 'other';
 }
 
+const WORK_KINDS = new Set<EarningsLine['kind']>(['regular', 'overtime', 'doubletime']);
+
+function swapRateHours(l: EarningsLine): void {
+  const r = l.rate;
+  l.rate = l.hours;
+  l.hours = r;
+}
+
+/**
+ * Columns on a pay stub are in the same order on every line, so when individual lines can't say which
+ * number is the rate and which the hours, decide for all of them together:
+ *  1. Total hours: if a total-hours figure (on the gross line or a "Total hours" line) matches the
+ *     summed hours in exactly one reading, that reading is right.
+ *  2. Overtime rate: overtime is never paid at less than the straight-time rate on a real stub, so if
+ *     exactly one reading has the overtime rate at or above the regular rate, use it. This picks the
+ *     column order only; it does not presume overtime was paid correctly (1.0× still reads as underpaid).
+ * Otherwise the order stays unknown and any conclusion that depends on it asks the person to confirm.
+ */
+function resolveRateHoursOrder(earnings: EarningsLine[], totalLines: Array<string | undefined>): void {
+  const unknown = earnings.filter(
+    (l) => !l.rateHoursOrderKnown && l.arithmeticOk && l.rate !== undefined && l.hours !== undefined && l.rate !== l.hours
+  );
+  if (unknown.length === 0) return;
+  const reading = (swap: boolean) =>
+    earnings.map((l) => (swap && unknown.includes(l) ? { ...l, rate: l.hours, hours: l.rate } : l));
+  const sumWork = (ls: EarningsLine[]) => round2(ls.filter((l) => WORK_KINDS.has(l.kind)).reduce((n, l) => n + (l.hours ?? 0), 0));
+  const apply = (swap: boolean, how: EarningsLine['orderInferredFrom']) => {
+    for (const l of unknown) {
+      if (swap) swapRateHours(l);
+      if (how === 'total_hours') l.rateHoursOrderKnown = true;
+      l.orderInferredFrom = how;
+    }
+  };
+
+  const totals = totalLines
+    .filter((l): l is string => Boolean(l))
+    .flatMap((l) => numbersIn(l).filter((t) => !t.hasDollar && t.value > 0 && t.value <= 400).map((t) => t.value));
+  if (totals.length > 0) {
+    const asIs = totals.some((t) => near(t, sumWork(reading(false))));
+    const swapped = totals.some((t) => near(t, sumWork(reading(true))));
+    if (asIs !== swapped) {
+      apply(swapped, 'total_hours');
+      return;
+    }
+  }
+
+  const ratio = (ls: EarningsLine[]) => {
+    const reg = ls.find((l) => l.kind === 'regular' && l.rate);
+    const ot = ls.find((l) => (l.kind === 'overtime' || l.kind === 'doubletime') && l.rate);
+    return reg && ot ? ot.rate! / reg.rate! : undefined;
+  };
+  const rAsIs = ratio(reading(false));
+  const rSwapped = ratio(reading(true));
+  if (rAsIs !== undefined && rSwapped !== undefined) {
+    const okAsIs = rAsIs >= 0.99;
+    const okSwapped = rSwapped >= 0.99;
+    if (okAsIs !== okSwapped) apply(okSwapped, 'overtime_rate');
+  }
+}
+
 export function extractPayStub(
   rawText: string,
   docName: string,
@@ -243,6 +311,8 @@ export function extractPayStub(
 
   const grossLine = lines.find((l) => GROSS_LABEL.test(l) && numbersIn(l).length > 0);
   const netLine = lines.find((l) => NET_LABEL.test(l) && numbersIn(l).length > 0);
+  const totalHoursLineEarly = findLine(lines, /^total\s+hours\b/i);
+  resolveRateHoursOrder(earnings, [grossLine, totalHoursLineEarly]);
 
   // Period and pay date
   const periodRange = new RegExp(
@@ -305,12 +375,17 @@ export function extractPayStub(
   // Gross pay
   const lineSum = round2(earnings.reduce((n, l) => n + l.amount, 0));
   const lineHours = round2(earnings.reduce((n, l) => n + (l.hours ?? 0), 0));
+  const workLines = earnings.filter((l) => WORK_KINDS.has(l.kind));
+  const workHours = round2(workLines.reduce((n, l) => n + (l.hours ?? 0), 0));
+  const nonWork = earnings.filter((l) => !WORK_KINDS.has(l.kind) && (l.hours ?? 0) > 0);
   let gross: PayStub['gross'];
   let grossLineHours: number | undefined;
   if (grossLine) {
     const toks = numbersIn(grossLine);
     // A bare number equal to the total hours on the gross line is hours, not money
-    const hoursTok = toks.find((t) => !t.hasDollar && lineHours > 0 && near(t.value, lineHours));
+    const hoursTok = toks.find(
+      (t) => !t.hasDollar && ((lineHours > 0 && near(t.value, lineHours)) || (workHours > 0 && near(t.value, workHours)))
+    );
     const candidates = toks.filter((t) => t !== hoursTok && t.value > 0);
     if (!hoursTok && candidates.length >= 2 && !candidates[0].hasDollar && candidates[1].hasDollar && candidates[0].value <= 400) {
       grossLineHours = candidates[0].value;
@@ -368,7 +443,9 @@ export function extractPayStub(
     issues.push('At least one earnings line’s rate × hours does not equal its amount.');
   }
 
-  const hours = lineHours > 0 ? lineHours : grossLineHours;
+  // Work hours only. With no work lines, a total on the gross line is used only when nothing else
+  // (leave, premium, differential) could be inside it.
+  const hours = workHours > 0 ? workHours : nonWork.length === 0 ? grossLineHours : undefined;
   const totalHoursLine = !hours ? findLine(lines, /^total\s+hours\b/i) : undefined;
   const totalHours = totalHoursLine ? numbersIn(totalHoursLine)[0]?.value : undefined;
 
@@ -388,7 +465,11 @@ export function extractPayStub(
     lines: earnings,
     gross,
     net,
-    hours: hours ?? totalHours,
+    hours: hours ?? (nonWork.length === 0 ? totalHours : undefined),
+    nonWorkHours:
+      nonWork.length > 0
+        ? { hours: round2(nonWork.reduce((n, l) => n + (l.hours ?? 0), 0)), labels: nonWork.map((l) => l.label) }
+        : undefined,
     frequency: period ? frequencyFor(daysBetweenInclusive(period.startIso, period.endIso)) : undefined,
     ocrRepaired: repaired,
     confidence,

@@ -59,6 +59,12 @@ export interface DeadlineFinding {
   daysRemaining: number;
   urgency: 'critical' | 'urgent' | 'upcoming' | 'passed';
   sourceDoc: string;
+  /** What the date is: a response deadline, a date counted from the notice date, a payment due date,
+   * a hearing, the consequence of not responding, or a date merely mentioned. Absent on old records. */
+  kind?: 'response' | 'computed' | 'due' | 'hearing' | 'consequence' | 'mention';
+  /** For computed periods: the number of days and the sentence that set them. */
+  windowDays?: number;
+  sourceLine?: string;
 }
 
 export interface MathFinding {

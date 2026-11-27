@@ -28,25 +28,59 @@ function urgencyFor(days: number): DeadlineFinding['urgency'] {
   return days < 0 ? 'passed' : days <= 5 ? 'critical' : days <= 14 ? 'urgent' : 'upcoming';
 }
 
+/** What kind of date a phrase introduces. Only "response" dates (and dates counted from the
+ * notice date) are treated as the person's deadline; other dates are shown with their own label. */
+export type DeadlineKind = NonNullable<DeadlineFinding['kind']>;
+
+function kindForTrigger(trigger: string): DeadlineKind {
+  const t = trigger.toLowerCase();
+  if (/coverage\s+(?:may|will)\s+end|terminat|will\s+be\s+closed/.test(t)) return 'consequence';
+  if (/request[^.\n]{0,30}hearing/.test(t)) return 'response';
+  if (/hearing/.test(t)) return 'hearing';
+  if (
+    /deadline|respond\s+by|no\s+later\s+than|must\s+|(?:send|submit|return|provide|mail|bring|respond|reply|pay|vacate|move\s+out|cure|appeal|request)\b[^.\n]{0,40}?\bby\b/.test(
+      t
+    )
+  )
+    return 'response';
+  if (/\bdue\s+(?:by|on)\b/.test(t)) return 'due';
+  return 'mention';
+}
+
+/** The sentence (or line) containing [start, end), trimmed to a readable length. */
+function sentenceAround(text: string, start: number, end: number): string {
+  let s = start;
+  while (s > 0 && text[s - 1] !== '\n' && !(text[s - 2] === '.' && text[s - 1] === ' ' && start - s > 0)) s -= 1;
+  let e = end;
+  while (e < text.length && text[e] !== '\n' && !(text[e] === '.' && (text[e + 1] === ' ' || text[e + 1] === '\n' || e + 1 === text.length))) e += 1;
+  if (text[e] === '.') e += 1;
+  const sentence = text.slice(s, e).replace(/\s+/g, ' ').trim();
+  if (sentence.length <= 180) return sentence;
+  const rel = start - s;
+  return `…${sentence.slice(Math.max(0, rel - 60), rel + (end - start) + 60).trim()}…`;
+}
+
 export function extractDeadlinesDeterministic(
-  documents: Array<{ name: string; rawText: string }>,
+  documents: Array<{ name: string; rawText: string; textSource?: string }>,
   referenceDate: Date = new Date()
 ): DeadlineFinding[] {
   const findings: DeadlineFinding[] = [];
   const refMidnight = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate()).getTime();
 
   const deadlineContextRegex = new RegExp(
-    `(?:Deadline|due\\s+(?:by|on)|respond\\s+by|must\\s+(?:receive|respond|reply|pay|vacate|cure|submit|return)\\s+(?:[a-z ]{0,30}?\\s)?by|no\\s+later\\s+than|coverage\\s+(?:may|will)\\s+end\\s+on|hearing\\s+(?:date|is\\s+scheduled\\s+for)|expiration|by)\\s*:?\\s*(${DATE_TOKEN_SOURCE})`,
+    `(?:Deadline|due\\s+(?:by|on)|respond\\s+by|must\\s+(?:receive|respond|reply|pay|vacate|cure|submit|return|send|provide|move\\s+out)\\s+(?:[a-z ]{0,30}?\\s)?by|(?:send|submit|return|provide|mail|bring|reply|pay|vacate|appeal|request)\\b[a-z ,]{0,40}?\\sby|no\\s+later\\s+than|coverage\\s+(?:may|will)\\s+end\\s+on|hearing\\s+(?:date|is\\s+scheduled\\s+for|on)|expiration|by)\\s*:?\\s*(${DATE_TOKEN_SOURCE})`,
     'gi'
   );
   const noticeDateRegex = new RegExp(
-    `(?:Notice\\s+date|Date\\s+of\\s+Notice|Date\\s+mailed|Mailing\\s+date)\\s*:?\\s*(${DATE_TOKEN_SOURCE})`,
+    `(?:Notice\\s+date|Date\\s+of\\s+Notice|Date\\s+mailed|Mailing\\s+date|Date\\s+served|Served\\s+on)\\s*:?\\s*(${DATE_TOKEN_SOURCE})`,
     'i'
   );
   const relativeWindowRegex = /(?:within|respond\s+in)\s+(\d{1,3})\s+(?:calendar\s+)?days\b|\b(\d{1,2})-day\s+notice\b/gi;
 
   for (const doc of documents) {
     const text = normalizeForPrivacy(doc.rawText);
+    // Dates on a pay stub (pay date, "W-2 available by …") are never the person's deadline
+    const isPayStub = extractPayStub(doc.rawText, doc.name, 0, doc.textSource) !== null;
     deadlineContextRegex.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = deadlineContextRegex.exec(text)) !== null) {
@@ -54,25 +88,29 @@ export function extractDeadlinesDeterministic(
       if (!parsed) continue;
       const diffDays = Math.round((parsed.getTime() - refMidnight) / 86400000);
       const iso = toIsoDate(parsed);
-      if (findings.some((f) => f.dateISO === iso && f.sourceDoc === doc.name)) continue;
-      const snippet = text
-        .slice(Math.max(0, m.index - 20), Math.min(text.length, m.index + m[0].length + 40))
-        .replace(/\s+/g, ' ')
-        .trim();
+      let kind = kindForTrigger(m[0].slice(0, m[0].length - m[1].length));
+      if (isPayStub && kind !== 'consequence' && kind !== 'hearing') kind = 'mention';
+      const existing = findings.find((f) => f.dateISO === iso && f.sourceDoc === doc.name);
+      if (existing) {
+        // Keep the strongest reading of the same date
+        if (KIND_RANK[kind] < KIND_RANK[existing.kind ?? 'mention']) existing.kind = kind;
+        continue;
+      }
       findings.push({
         id: `dl_${findings.length + 1}`,
-        label: snippet.slice(0, 96),
+        label: sentenceAround(text, m.index, m.index + m[0].length).slice(0, 200),
         dateISO: iso,
         daysRemaining: diffDays,
         urgency: urgencyFor(diffDays),
         sourceDoc: doc.name,
+        kind,
       });
     }
 
     // "within N days" / "N-day notice" anchored to the notice date when present
     const noticeMatch = noticeDateRegex.exec(text);
     const noticeDate = noticeMatch ? parseDate(noticeMatch[1]) : null;
-    if (noticeDate) {
+    if (noticeDate && !isPayStub) {
       relativeWindowRegex.lastIndex = 0;
       let rm: RegExpExecArray | null;
       while ((rm = relativeWindowRegex.exec(text)) !== null) {
@@ -89,6 +127,9 @@ export function extractDeadlinesDeterministic(
           daysRemaining: diffDays,
           urgency: urgencyFor(diffDays),
           sourceDoc: doc.name,
+          kind: 'computed',
+          windowDays: days,
+          sourceLine: sentenceAround(text, rm.index, rm.index + rm[0].length).slice(0, 200),
         });
       }
     }
@@ -96,6 +137,16 @@ export function extractDeadlinesDeterministic(
 
   return findings.sort((a, b) => a.daysRemaining - b.daysRemaining);
 }
+
+/** Lower is stronger. */
+export const KIND_RANK: Record<DeadlineKind, number> = {
+  response: 0,
+  computed: 1,
+  due: 2,
+  hearing: 3,
+  consequence: 4,
+  mention: 5,
+};
 
 function payLineFindings(documents: Array<{ name: string; rawText: string; textSource?: string }>): MathFinding[] {
   const findings: MathFinding[] = [];
@@ -125,6 +176,48 @@ function payLineFindings(documents: Array<{ name: string; rawText: string; textS
             diff <= 0.02
               ? 'Regular hours × hourly rate matches stated regular pay within $0.02 rounding.'
               : `Discrepancy of $${diff.toFixed(2)} between computed regular earnings and stated pay.`,
+        });
+      }
+      if (line.kind === 'premium' && line.rate !== undefined && line.hours !== undefined) {
+        const orderKnown = line.rateHoursOrderKnown && regularOrderKnown;
+        if (!regularRate || !orderKnown) {
+          // Without knowing which column is the rate, a premium line could be read either way — say so instead of guessing
+          findings.push({
+            id: `math_premium_unchecked_${docIndex}_${li}`,
+            label: `Overtime Premium${suffix}`,
+            expectedOrRequired: 'Half the regular rate per overtime hour',
+            observed: `$${line.amount.toFixed(2)}`,
+            status: 'pass',
+            confidence: 'low',
+            source: line.source,
+            explanation:
+              'An overtime premium line was found, but the stub doesn’t say which number is the rate and which is the hours, so it was not checked.',
+          });
+          return;
+        }
+        const requiredRate = round2(regularRate * 0.5);
+        const rateUnderpaid = line.rate + 0.02 < requiredRate;
+        const shortfall = rateUnderpaid ? round2(requiredRate * line.hours - line.amount) : 0;
+        findings.push({
+          id: `math_premium_${docIndex}_${li}`,
+          label: `Overtime Premium${suffix}`,
+          expectedOrRequired: `≥ $${requiredRate.toFixed(2)}/hr (half of the $${regularRate.toFixed(2)} regular rate)`,
+          observed: `$${line.amount.toFixed(2)} (@ $${line.rate.toFixed(2)}/hr)`,
+          status: rateUnderpaid ? 'discrepancy' : 'pass',
+          metrics: {
+            rate: line.rate,
+            hours: line.hours,
+            paid: line.amount,
+            regularRate,
+            requiredRate,
+            shortfall,
+            multiplier: 0.5,
+          },
+          confidence: stub.ocrRepaired || doc.textSource === 'ai_transcription' ? 'medium' : 'high',
+          source: line.source,
+          explanation: rateUnderpaid
+            ? `The overtime premium ($${line.rate.toFixed(2)}/hr) is below half the regular rate ($${requiredRate.toFixed(2)}/hr). Potential shortfall: $${shortfall.toFixed(2)}.`
+            : 'The overtime premium is at least half the regular rate.',
         });
       }
       if ((line.kind === 'overtime' || line.kind === 'doubletime') && line.rate !== undefined && line.hours !== undefined) {
