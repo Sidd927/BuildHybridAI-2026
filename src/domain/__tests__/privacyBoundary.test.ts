@@ -150,3 +150,13 @@ describe('sensitivity-gated inference policy', () => {
     expect(Object.isFrozen(INFERENCE_POLICY)).toBe(true);
   });
 });
+
+describe('labels after a name on the same line', () => {
+  it('“Employee: Devon K. Brooks   SSN: …” detects the name without the SSN label', () => {
+    const found = detectDeterministicPii('Employee: Devon K. Brooks   SSN: 123-45-6789\nName: Ana Ruiz    DOB: 01/02/1990');
+    const names = found.filter((m) => m.category === 'person').map((m) => m.original);
+    expect(names).toContain('Devon K. Brooks');
+    expect(names).toContain('Ana Ruiz');
+    expect(names.some((n) => /SSN|DOB/.test(n))).toBe(false);
+  });
+});

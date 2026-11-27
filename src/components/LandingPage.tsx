@@ -18,6 +18,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import type { CaseTrack } from '../domain/types';
+import { LivePrivacyCheck } from './LivePrivacyCheck';
 
 interface LandingPageProps {
   onOpenWorkspace: (sampleTrack?: CaseTrack) => void;
@@ -61,7 +62,7 @@ const HERO_SPECIMENS: SpecimenScenario[] = [
       { text: '\nDeadline: 2026-12-09  ·  Gross Pay: $705.39' },
     ],
     mathFinding:
-      '68.50 of 80 hours, but $705.39 earned is above the $580.00 income option — she already qualifies.',
+      '68.50 of 80 hours, but $705.39 earned is above the $580.00 income option — she likely already meets it.',
   },
   {
     id: 'housing',
@@ -125,16 +126,9 @@ const HERO_SPECIMENS: SpecimenScenario[] = [
 
 export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
   const [specimenIdx, setSpecimenIdx] = useState(0);
-  const [maskNames, setMaskNames] = useState(true);
-  const [maskAddresses, setMaskAddresses] = useState(true);
-  const [maskIds, setMaskIds] = useState(true);
-  const [maskOrgs, setMaskOrgs] = useState(true);
 
   const specimen = HERO_SPECIMENS[specimenIdx];
 
-  const maskedCount =
-    (maskNames ? 1 : 0) + (maskAddresses ? 1 : 0) + (maskIds ? 2 : 0) + (maskOrgs ? 1 : 0);
-  const allCriticalMasked = maskNames && maskAddresses && maskIds;
 
   return (
     <div className="landing-page">
@@ -194,7 +188,7 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
               <p className="hero-subtitle">
                 A Medicaid verification letter, an eviction notice, a short paycheck. ShieldDocket reads them on
                 your device, checks every number exactly, tells you where you stand, and drafts your response.
-                Only a de-identified brief — never your name, SSN, address, or case number — can reach cloud AI,
+                Only a de-identified brief — your name, SSN, address, and case number replaced with placeholders — can reach cloud AI,
                 and only when you approve it.
               </p>
 
@@ -316,17 +310,17 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                   Benefits &amp; Agency Verification
                 </h3>
                 <p className="editorial-card-body">
-                  Combine termination notices, paystubs, and volunteer hour letters locally. ShieldDocket verifies
-                  combined 80-hour work rules and alternative monthly income paths ($580 threshold) before deadlines hit.
+                  Add the notice, pay stubs, and volunteer letters. ShieldDocket checks the 80-hour and $580 income
+                  options, shows which document each number came from, and lists the exemptions to ask about.
                 </p>
                 <div className="editorial-card-meta">
-                  <span className="badge pass mono">Synthetic Sample Ready</span>
+                  <span className="badge pass mono">Made-up example</span>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => onOpenWorkspace('benefits')}
                   >
-                    Try Benefits Case →
+                    Try the Medicaid example →
                   </button>
                 </div>
               </article>
@@ -338,17 +332,17 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                   Housing &amp; 3-Day Eviction Notices
                 </h3>
                 <p className="editorial-card-body">
-                  Calculate true remaining cure windows from service dates and flag outsized assessed fees against
-                  monthly rent obligations (e.g., 23.91% late-fee ratios) without exposing your address or case number.
+                  Find the real response date, check the late fee against the rent, and write a letter that asks for an
+                  itemized ledger — using only what the notice and your own notes say.
                 </p>
                 <div className="editorial-card-meta">
-                  <span className="badge warning mono">Synthetic Sample Ready</span>
+                  <span className="badge warning mono">Made-up example</span>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => onOpenWorkspace('housing')}
                   >
-                    Try Housing Case →
+                    Try the eviction example →
                   </button>
                 </div>
               </article>
@@ -360,17 +354,17 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
                   Wages, Overtime &amp; Paystubs
                 </h3>
                 <p className="editorial-card-body">
-                  Reconcile regular hours, 1.5× overtime multipliers, and gross totals in pure TypeScript arithmetic so
-                  paystub shortfalls ($76.50 detected) never depend on probabilistic LLM guesswork.
+                  Re-does the math on every pay line — rate × hours, overtime at 1.5×, the gross total — with exact
+                  arithmetic, not an AI&apos;s guess. In the example, $76.50 of overtime is missing.
                 </p>
                 <div className="editorial-card-meta">
-                  <span className="badge cloud mono">Synthetic Sample Ready</span>
+                  <span className="badge cloud mono">Made-up example</span>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => onOpenWorkspace('wages')}
                   >
-                    Try Wage Audit →
+                    Try the overtime example →
                   </button>
                 </div>
               </article>
@@ -429,136 +423,18 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
         <section id="airlock-showcase" className="band band-obsidian">
           <div className="landing-container">
             <div className="band-header">
-              <p className="band-eyebrow">03 · Signature Architecture</p>
+              <p className="band-eyebrow">03 · Try the privacy check</p>
               <h2 className="band-title" style={{ color: '#F5F2EB' }}>
-                The privacy check, live
+                The privacy check — running in your browser right now
               </h2>
               <p className="band-lead">
-                Test the exact redaction boundary below. Toggle entity classes locally and watch how ShieldDocket
-                separates sensitive identifiers from anonymized structured tokens before anything reaches the cloud.
+                This is the real engine the workspace uses, not a mock-up. Type or paste anything: names, numbers and
+                addresses are replaced with placeholders as you type, and un-hiding an SSN or account number makes the
+                egress guard refuse to send. Nothing you type here is stored or sent.
               </p>
             </div>
 
-            <div className="sandbox-shell">
-              <div className="sandbox-toolbar">
-                <div className="sandbox-controls" role="group" aria-label="Interactive masking demo toggles">
-                  <button
-                    type="button"
-                    className="sandbox-toggle"
-                    aria-pressed={maskNames}
-                    onClick={() => setMaskNames((v) => !v)}
-                  >
-                    <EyeOff size={13} aria-hidden="true" />
-                    Person Names ([PERSON_1])
-                  </button>
-                  <button
-                    type="button"
-                    className="sandbox-toggle"
-                    aria-pressed={maskAddresses}
-                    onClick={() => setMaskAddresses((v) => !v)}
-                  >
-                    <EyeOff size={13} aria-hidden="true" />
-                    Street &amp; PO Box ([ADDR_1])
-                  </button>
-                  <button
-                    type="button"
-                    className="sandbox-toggle"
-                    aria-pressed={maskIds}
-                    onClick={() => setMaskIds((v) => !v)}
-                  >
-                    <EyeOff size={13} aria-hidden="true" />
-                    SSN &amp; Account IDs ([SSN_1])
-                  </button>
-                  <button
-                    type="button"
-                    className="sandbox-toggle"
-                    aria-pressed={maskOrgs}
-                    onClick={() => setMaskOrgs((v) => !v)}
-                  >
-                    <EyeOff size={13} aria-hidden="true" />
-                    Employer / Org ([ORG_1])
-                  </button>
-                </div>
-
-                <span className={`badge mono ${allCriticalMasked ? 'obsidian-local' : 'critical'}`}>
-                  <Lock size={12} aria-hidden="true" />
-                  {maskedCount} / 5 Entity Classes Sealed
-                </span>
-              </div>
-
-              <div className="sandbox-panes">
-                <div className="sandbox-pane-raw">
-                  <div className="airlock-column-label local" style={{ marginBottom: '0.65rem' }}>
-                    <span>Local Vault Source (Never Uploaded)</span>
-                    <span className="airlock-col-tag">PRIVATE</span>
-                  </div>
-                  <p className="mono" style={{ fontSize: '0.8rem', lineHeight: 1.68, margin: 0 }}>
-                    Notice Date: November 24, 2026
-                    <br />
-                    Employee: <mark className="mark-locked-raw">Devon K. Brooks</mark> (SSN:{' '}
-                    <mark className="mark-locked-raw">123-45-6789</mark>)
-                    <br />
-                    Address: <mark className="mark-locked-raw">742 W Fulton St, Apt 2F, Chicago, IL 60661</mark>
-                    <br />
-                    Employer: <mark className="mark-locked-raw">Midwest Logistics &amp; Fulfillment Inc.</mark>
-                    <br />
-                    Bank Routing: <mark className="mark-locked-raw">071000013</mark>
-                    <br />
-                    Hours: 40h regular @ $18.00 | 8.5h OT @ $18.00 (Shortfall: $76.50)
-                  </p>
-                </div>
-
-                <div className="sandbox-pane-cloud">
-                  <div className="airlock-column-label" style={{ color: '#93C5FD', marginBottom: '0.65rem' }}>
-                    <span>Cloud-Cleared Payload (Approved for Gemini)</span>
-                    <span
-                      className="mono"
-                      style={{
-                        padding: '0.08rem 0.38rem',
-                        borderRadius: '4px',
-                        background: 'rgba(93,184,166,0.16)',
-                        color: '#5DB8A6',
-                      }}
-                    >
-                      {allCriticalMasked ? 'ZERO-PII READY' : 'WARNING: UNMASKED'}
-                    </span>
-                  </div>
-                  <p className="mono" style={{ fontSize: '0.8rem', lineHeight: 1.68, margin: 0, color: '#F5F2EB' }}>
-                    Notice Date: 2026-11-24 · Jurisdiction: Chicago, Illinois
-                    <br />
-                    Employee:{' '}
-                    {maskNames ? <mark className="mark-redacted">[PERSON_1]</mark> : <mark className="mark-locked-raw">Devon K. Brooks</mark>}{' '}
-                    (SSN:{' '}
-                    {maskIds ? <mark className="mark-redacted">[SSN_1]</mark> : <mark className="mark-locked-raw">123-45-6789</mark>})
-                    <br />
-                    Address:{' '}
-                    {maskAddresses ? <mark className="mark-redacted">[ADDR_1]</mark> : <mark className="mark-locked-raw">742 W Fulton St, Apt 2F</mark>}
-                    <br />
-                    Employer:{' '}
-                    {maskOrgs ? <mark className="mark-redacted">[ORG_1]</mark> : <mark className="mark-locked-raw">Midwest Logistics &amp; Fulfillment Inc.</mark>}
-                    <br />
-                    Bank Routing:{' '}
-                    {maskIds ? <mark className="mark-redacted">[BANK_2]</mark> : <mark className="mark-locked-raw">071000013</mark>}
-                    <br />
-                    Verified Math: 8.5h OT paid at 1.0× instead of 1.5× ($76.50 shortfall)
-                  </p>
-                </div>
-              </div>
-
-              <div className="sandbox-footer-bar">
-                <span>
-                  Enforced in code by <code className="mono" style={{ color: '#5DB8A6' }}>assertNoRawPii()</code> +{' '}
-                  custom user phrase redaction before outbound cloud grounding.
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-primary-local btn-sm"
-                  onClick={() => onOpenWorkspace('wages')}
-                >
-                  Inspect Live Airlock in Workspace →
-                </button>
-              </div>
-            </div>
+            <LivePrivacyCheck onOpenWorkspace={() => onOpenWorkspace('wages')} />
           </div>
         </section>
 

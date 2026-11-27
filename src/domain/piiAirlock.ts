@@ -136,14 +136,14 @@ const PATTERNS: Array<{ category: PiiCategory; regex: RegExp; group?: number }> 
   {
     category: 'person',
     regex:
-      /\b(?:Employee|Tenant|Resident|Applicant|Claimant|Recipient|Member|Payee|Patient|Landlord|Employer|Manager|Supervisor|Representative|Client|Worker|Beneficiary|Enrollee|Insured|Subscriber|Spouse|Parent|Guardian|Head[ \t]+of[ \t]+Household|Account[ \t]+Holder)(?:[ \t]+Name)?[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'\u2019-]{1,24}(?:[ \t]+\p{Lu}\.?)?(?:[ \t]+\p{Lu}[\p{L}'\u2019-]{1,24}){1,2})\b/gu,
+      /\b(?:Employee|Tenant|Resident|Applicant|Claimant|Recipient|Member|Payee|Patient|Landlord|Employer|Manager|Supervisor|Representative|Client|Worker|Beneficiary|Enrollee|Insured|Subscriber|Spouse|Parent|Guardian|Head[ \t]+of[ \t]+Household|Account[ \t]+Holder)(?:[ \t]+Name)?[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'\u2019-]{1,24}(?:[ \t]+(?!(?:SSN|SS#|DOB|ID|Employee|Address|Phone|Tel|Email|E-mail|Case|Account|Acct|Date|Member|Pay|Period|Social|Security|Birth|Check|Dept|Department|Rate|Hours|Position|Title|Job|Status|Location|Store|Branch|Number|No)\b)\p{Lu}\.?)?(?:[ \t]+(?!(?:SSN|SS#|DOB|ID|Employee|Address|Phone|Tel|Email|E-mail|Case|Account|Acct|Date|Member|Pay|Period|Social|Security|Birth|Check|Dept|Department|Rate|Hours|Position|Title|Job|Status|Location|Store|Branch|Number|No)\b)\p{Lu}[\p{L}'\u2019-]{1,24}){1,2})\b/gu,
     group: 1,
   },
   // Generic "Name:", "Full Name:", "Legal Name |"
   {
     category: 'person',
     regex:
-      /\b(?:(?:Full|First|Last|Legal|Printed)[ \t]+)?Name[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'’-]{1,24}(?:[ \t]+\p{Lu}\.?)?(?:[ \t]+\p{Lu}[\p{L}'’-]{1,24}){1,2})\b/gu,
+      /\b(?:(?:Full|First|Last|Legal|Printed)[ \t]+)?Name[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'’-]{1,24}(?:[ \t]+(?!(?:SSN|SS#|DOB|ID|Employee|Address|Phone|Tel|Email|E-mail|Case|Account|Acct|Date|Member|Pay|Period|Social|Security|Birth|Check|Dept|Department|Rate|Hours|Position|Title|Job|Status|Location|Store|Branch|Number|No)\b)\p{Lu}\.?)?(?:[ \t]+(?!(?:SSN|SS#|DOB|ID|Employee|Address|Phone|Tel|Email|E-mail|Case|Account|Acct|Date|Member|Pay|Period|Social|Security|Birth|Check|Dept|Department|Rate|Hours|Position|Title|Job|Status|Location|Store|Branch|Number|No)\b)\p{Lu}[\p{L}'’-]{1,24}){1,2})\b/gu,
     group: 1,
   },
   // "Ms./Mr./Mrs./Mx. FullOrLastName" or "confirms that FullName"

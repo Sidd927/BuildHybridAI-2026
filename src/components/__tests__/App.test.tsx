@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { within, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from '../../App';
 
 beforeEach(() => {
@@ -30,7 +30,7 @@ async function openWorkspaceFromLanding() {
 }
 
 describe('ShieldDocket Landing Experience & E2E UI Workspace', () => {
-  it('renders public landing page first with interactive hero specimen, Airlock sandbox toggles, and workspace entry/return', async () => {
+  it('renders public landing page first with interactive hero specimen, the live privacy check, and workspace entry/return', async () => {
     render(<App />);
 
     // Single h1 landing discipline & landmarks
@@ -42,12 +42,17 @@ describe('ShieldDocket Landing Experience & E2E UI Workspace', () => {
     expect(screen.getByText(/Harborview Residential LLC/i)).toBeTruthy();
     expect(screen.getByText(/23\.91% of monthly rent/i)).toBeTruthy();
 
-    // Signature Interactive Privacy Airlock Sandbox toggles
-    expect(screen.getByText(/ZERO-PII READY/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /SSN & Account IDs/i }));
-    expect(screen.getByText(/WARNING: UNMASKED/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /SSN & Account IDs/i }));
-    expect(screen.getByText(/ZERO-PII READY/i)).toBeTruthy();
+    // The landing privacy check runs the real engine on what the visitor types
+    expect(screen.getByText(/Egress guard: clear\./i)).toBeTruthy();
+    const input = screen.getByLabelText(/Type or paste anything/i) as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'Tenant: Rosa Delgado\nSSN: 987-65-4321' } });
+    const sandbox = input.closest('.sandbox-shell') as HTMLElement;
+    expect(within(sandbox).getByText('[PERSON_1]')).toBeTruthy();
+    expect(within(sandbox).getByText('[SSN_1]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /SSNs \(1\) · hidden/i }));
+    expect(screen.getByText(/Egress guard: blocked\./i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /SSNs \(1\) · shown/i }));
+    expect(screen.getByText(/Egress guard: clear\./i)).toBeTruthy();
 
     // Enter workspace via primary Hero CTA
     fireEvent.click(screen.getAllByRole('button', { name: /Open ShieldDocket Workspace/i })[0]);
@@ -62,7 +67,7 @@ describe('ShieldDocket Landing Experience & E2E UI Workspace', () => {
     });
 
     // Direct scenario deep launch from Landing Problem card
-    fireEvent.click(screen.getByRole('button', { name: /Try Housing Case/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try the eviction example/i }));
     await waitFor(() => {
       expect(screen.getByDisplayValue(/3-Day Notice & Lease Fee Review/i)).toBeTruthy();
     });
