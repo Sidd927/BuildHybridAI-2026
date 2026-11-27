@@ -31,6 +31,7 @@ export async function buildSampleMedicaidPacket(): Promise<CaseRecord> {
       id: 'doc_sample_notice',
       name: 'Medicaid Verification Notice (notice.png)',
       kind: noticeImg ? 'image' : 'text',
+      textSource: 'sample_transcript',
       mimeType: noticeImg ? 'image/png' : 'text/plain',
       imageBase64: noticeImg?.base64,
       imagePreviewUrl: noticeImg?.previewUrl,
@@ -64,6 +65,7 @@ You have the right to request a fair hearing if you disagree with a decision. Ca
       id: 'doc_sample_paystub',
       name: 'October Paystub (paystub.png)',
       kind: paystubImg ? 'image' : 'text',
+      textSource: 'sample_transcript',
       mimeType: paystubImg ? 'image/png' : 'text/plain',
       imageBase64: paystubImg?.base64,
       imagePreviewUrl: paystubImg?.previewUrl,
@@ -94,6 +96,7 @@ Direct deposit to account ending ••••3390 · Routing 044000037`,
       id: 'doc_sample_volunteer',
       name: 'Food Pantry Volunteer Letter (volunteer-letter.png)',
       kind: volImg ? 'image' : 'text',
+      textSource: 'sample_transcript',
       mimeType: volImg ? 'image/png' : 'text/plain',
       imageBase64: volImg?.base64,
       imagePreviewUrl: volImg?.previewUrl,
@@ -145,6 +148,7 @@ export function buildSampleHousingCase(): CaseRecord {
         id: 'doc_housing_notice',
         name: 'Notice to Leave Premises & Lease Excerpt',
         kind: 'text',
+        textSource: 'sample_transcript',
         mimeType: 'text/plain',
         rawText: `NOTICE TO LEAVE THE PREMISES (3-DAY NOTICE)
 Landlord: Harborview Residential LLC, 880 Euclid Ave, Cleveland, OH 44115
@@ -181,6 +185,7 @@ export function buildSampleWageCase(): CaseRecord {
         id: 'doc_wage_paystub',
         name: 'Biweekly Paystub — Midwest Fulfillment',
         kind: 'text',
+        textSource: 'sample_transcript',
         mimeType: 'text/plain',
         rawText: `MIDWEST LOGISTICS & FULFILLMENT INC.
 EARNINGS STATEMENT

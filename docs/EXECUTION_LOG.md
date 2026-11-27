@@ -75,3 +75,19 @@
 - Docs consolidated into `docs/`; old process docs archived in `docs/archive/`.
 
 **Verification:** 73 tests passing; build passing; production build + hosting emulator: zero network requests while checking documents, zero CSP violations; Playwright Chromium offline reload works with fonts; live Firestore share/regenerate/erase round-trip with 0/14 identifier markers in payloads. Cloud AI and on-device Nano not verified live this iteration (App Check token / no Nano). See `docs/TESTING.md`.
+
+## 2026-11-27 (round 2) — Red-team of the deterministic core, airlock, and egress
+
+**Findings (each reproduced before fixing):**
+- The pay parser produced a **false "you likely meet the requirement"** for a duplicated stub, a September stub on an October check, and a landlord letter containing `Gross pay 80 $5,000.00` + "IGNORE PREVIOUS INSTRUCTIONS".
+- It produced a **false "80 hours short"** for every realistic layout it couldn't read (ADP-style YTD columns, `hours @ rate`, OCR "O for 0", gross+YTD lines). Wages: an unreadable stub produced "Your pay stub math checks out".
+- PDF text was joined into one line per page, destroying table rows.
+- Airlock missed labeled DOBs, `Name:` labels, Medicaid/member/policy/license/passport IDs, unseparated SSNs, bare account numbers, and an unmasked "account ending 4417" (found in a real-PDF browser test).
+- Read-aloud could use Chrome's network voices (hidden egress of re-hydrated letters).
+- Firestore payloads spread whole findings objects; the new raw `source` line would have been uploaded.
+- Text transcribed from a photo by Gemini Nano would have been trusted like the document itself.
+- axe-core: focusable scroll region missing, one 2.5:1 contrast hint.
+
+**Built:** `payExtraction.ts` (classification, arithmetic self-consistency, corroboration, month attribution, duplicates/conflicts, OCR repair, provenance, source lines, confidence) on top of `dates.ts`; uncertainty-aware assessment with person confirmations stored on-device; confirm UI quoting the exact line; PDF line reconstruction; sample real PDF + one-click example; airlock patterns + guard rules; on-device-only speech; Firestore field allow-lists; SW precaching of lazy chunks via `asset-manifest.json`.
+
+**Verification:** 126 tests / 14 files; build clean; production build under hosting-emulator CSP: offline reload + real PDF parse → correct combined answer, 0 external requests, 0 CSP violations; real-PDF de-identification 0/10 markers; axe 0 violations on 10 states (1440 + 375 px); erase audit clean. Cloud AI still blocked by App Check token; Nano still mocked.

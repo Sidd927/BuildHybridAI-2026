@@ -1,6 +1,6 @@
 // ShieldDocket offline shell. Caches only the app's own static files — never case data
 // (cases live in IndexedDB) and never cross-origin responses (Firebase / Gemini calls).
-const CACHE_NAME = 'shielddocket-shell-v3';
+const CACHE_NAME = 'shielddocket-shell-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -9,6 +9,7 @@ const SHELL_ASSETS = [
   '/fixtures/notice.png',
   '/fixtures/paystub.png',
   '/fixtures/volunteer-letter.png',
+  '/fixtures/paystub-oct-1-15.pdf',
 ];
 
 async function precacheBuiltAssets(cache) {
@@ -29,6 +30,19 @@ async function precacheBuiltAssets(cache) {
     } catch {
       // Skip fonts if CSS enumeration fails; runtime caching will still pick them up
     }
+  }
+  // Lazily loaded chunks (PDF.js and its worker) are not in index.html; take them from the build manifest
+  try {
+    const manifestRes = await fetch('/asset-manifest.json', { cache: 'no-store' });
+    if (manifestRes.ok) {
+      const manifest = await manifestRes.json();
+      for (const entry of Object.values(manifest)) {
+        if (entry && typeof entry.file === 'string' && /\.(?:js|mjs|css)$/.test(entry.file)) assets.add(`/${entry.file}`);
+        for (const css of (entry && entry.css) || []) assets.add(`/${css}`);
+      }
+    }
+  } catch {
+    // Manifest unavailable — lazy chunks will be cached at runtime instead
   }
   if (assets.size > 0) await cache.addAll(Array.from(assets));
 }

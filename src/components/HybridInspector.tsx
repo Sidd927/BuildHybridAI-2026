@@ -44,7 +44,7 @@ export function HybridInspector({
 
   return (
     <aside id="hybrid-inspector-aside" className="inspector-pane" aria-label="Privacy ledger and AI routing">
-      <div className="inspector-inner">
+      <div className="inspector-inner" tabIndex={0} role="region" aria-label="Privacy ledger details">
         <div className="inspector-header">
           <h2 className="inspector-title">
             <Activity size={16} aria-hidden="true" />

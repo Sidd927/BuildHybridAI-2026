@@ -318,6 +318,7 @@ export async function runLocalAirlockTriage(
                 isPlaceholderImageText(imgDoc.rawText)
               ) {
                 imgDoc.rawText = normalizeForPrivacy(imgParsed.extractedText.trim());
+                imgDoc.textSource = 'ai_transcription';
               }
             }
           }

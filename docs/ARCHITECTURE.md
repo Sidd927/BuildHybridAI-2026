@@ -29,14 +29,28 @@ flowchart TD
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| Domain (pure, no SDK imports) | `src/domain/*` | Normalization, PII detection/redaction/guard, date & arithmetic checks, case assessment, letter builder, figure check, routing policy, types |
+| Domain (pure, no SDK imports) | `src/domain/*` | Normalization, PII detection/redaction/guard, dates, source-linked pay/activity extraction, arithmetic checks, case assessment, letter builder, figure check, routing policy, types |
 | Services | `src/services/hybridAi.ts` | Builds every Firebase AI Logic model through the routing policy; records the privacy ledger (egress bytes, SHA-256, payload) |
 | | `src/services/firestoreCases.ts` | Anonymous auth, de-identified sync, share packets, deletion with an offline retry queue |
 | Lib | `src/lib/firebase.ts` | Firebase init, App Check provider selection, memory-only Firestore cache |
 | | `src/lib/vaultDb.ts` | IndexedDB vault for cases (the only persistent local store) |
 | | `src/lib/pdfLocal.ts` | Hardened in-browser PDF text extraction |
 | UI | `src/App.tsx`, `src/components/*` | Four-step flow, answer card, privacy check, letter, privacy ledger |
-| Offline | `public/sw.js` | Precaches the app shell, built JS/CSS, and fonts; never caches case data or cross-origin responses |
+| Offline | `public/sw.js` | Precaches the app shell, built JS/CSS, fonts, and lazily loaded chunks (PDF.js + worker, via `asset-manifest.json`); never caches case data or cross-origin responses |
+| Speech | `src/lib/speech.ts` | Read-aloud restricted to on-device voices |
+
+## Source-linked extraction and the "never confident without evidence" rule
+
+`src/domain/payExtraction.ts` turns pay stubs and activity letters into figures with a **source line** and a **confidence**:
+
+1. **Classification** — a document counts as a pay stub only with several independent features (header, gross line, net line, pay period, pay date, earnings lines, tax lines). A letter that merely says "Gross pay $5,000" is set aside, and the person is told why.
+2. **Arithmetic self-consistency** — on each earnings line, rate × hours = amount identifies which number is which, so column order and year-to-date columns don't matter. Header order ("Rate Hours" vs "Hours Rate"), `@`, and `$` resolve rate vs. hours; otherwise the line is marked ambiguous.
+3. **Corroboration** — a gross figure is high-confidence only if it equals the sum of the earnings lines. A gross line with two amounts uses the smaller (year-to-date is never less than the current period) and says so.
+4. **Month attribution** — pay periods are matched to the month the notice asks about; out-of-month stubs are excluded, straddling periods and pay-date-only stubs are downgraded, duplicates are counted once, overlapping conflicts are flagged.
+5. **Provenance** — OCR-repaired text (O→0) and text transcribed from a photo by Gemini Nano are always downgraded to "please confirm".
+6. **PDF structure** — `pdfLocal.ts` rebuilds visual lines from PDF.js item positions so table rows survive.
+
+`caseAssessment.ts` then applies one rule: a favourable verdict requires every figure it rests on to be high-confidence or confirmed by the person (`CaseRecord.confirmations`, stored only on the device). Uncertain figures become "please confirm" items that quote the exact line; parse failures are reported as "we couldn't read this", never as a shortfall. Letters include only high-confidence or confirmed figures.
 
 ## Sensitivity-gated routing
 

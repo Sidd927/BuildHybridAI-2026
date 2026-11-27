@@ -15,3 +15,8 @@
 | 2026-11-27 | Do not ship an App Check debug token in the public build; add reCAPTCHA v3 support | A debug token in a public bundle is extractable. v3 keys are free and need no billing. |
 | 2026-11-27 | Memory-only Firestore cache; shared-computer mode never writes to disk | One local store makes "erase everything" complete and verifiable. |
 | 2026-11-27 | Self-host fonts | Removes the only third-party request on page load and makes offline typography work. |
+| 2026-11-27 | Rebuild pay extraction around **arithmetic self-consistency + source lines + confidence + person confirmation** (instead of more layout regexes, OCR, or AI extraction) | Red-team showed both false positives and false negatives. Rate × hours = amount is layout-independent and verifiable; confirmations keep the person in control. OCR/AI extraction would add weight and still need verification. |
+| 2026-11-27 | A favourable verdict requires **high-confidence or confirmed** evidence; parse failures say "couldn't read", never "short" | The harm of a false "you qualify" (missed deadline) and of a false "you're short" (panic, giving up) are both unacceptable for this audience. |
+| 2026-11-27 | Treat Gemini Nano photo transcription as **AI output** that needs confirmation | On-device does not mean correct; the device must check the on-device model too. |
+| 2026-11-27 | Use the federal default (80 h / $580) only when the notice doesn't state amounts, and say so | Verified on cms.gov; prevents silent assumptions while keeping real notices usable. |
+| 2026-11-27 | Ship one synthetic **real PDF** (Maria's Oct 1–15 stub) with a one-click "add" | Lets judges see PDF.js on-device extraction and month completion without hunting for files. |

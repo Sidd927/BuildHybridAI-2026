@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ShieldCheck, Calculator, Cloud, Plus, Lock, ArrowRight, ShieldAlert, Clock } from 'lucide-react';
-import type { CaseAssessment, CaseRecord, PiiEntity } from '../domain/types';
+import type { CaseAssessment, CaseRecord, ConfirmationState, PiiEntity } from '../domain/types';
 import { AnswerCard } from './AnswerCard';
 import { daysLeftPhrase, formatLongDate } from '../domain/format';
 
@@ -20,6 +20,8 @@ interface StepAirlockProps {
   onRunCloudSynthesis: () => void;
   onQueueOfflineSync: () => void;
   onProceedToPacket: () => void;
+  onConfirm: (key: string, state: ConfirmationState) => void;
+  onResetConfirmations: () => void;
 }
 
 const SOURCE_TAG: Record<PiiEntity['source'], string> = {
@@ -37,6 +39,7 @@ const CATEGORY_LABEL: Record<PiiEntity['category'], string> = {
   phone: 'Phone',
   email: 'Email',
   org: 'Organization',
+  dob: 'Date of birth',
   custom: 'Your phrase',
 };
 
@@ -73,6 +76,8 @@ export function StepAirlock({
   onRunCloudSynthesis,
   onQueueOfflineSync,
   onProceedToPacket,
+  onConfirm,
+  onResetConfirmations,
 }: StepAirlockProps) {
   const [customPhrase, setCustomPhrase] = useState('');
   const triage = activeCase.triage;
@@ -121,7 +126,10 @@ export function StepAirlock({
         engineLabel={engineLabel}
         simplified={simplified}
         busySimplify={busySimplify}
+        confirmedCount={Object.keys(activeCase.confirmations ?? {}).length}
         onSimplify={onSimplifyPlainLanguage}
+        onConfirm={onConfirm}
+        onResetConfirmations={onResetConfirmations}
       />
 
       <details className="panel disclosure">
@@ -331,7 +339,7 @@ export function StepAirlock({
               </button>
             )}
           </div>
-          <p className="inspector-hint" style={{ marginTop: '0.6rem' }}>
+          <p className="field-hint" style={{ marginTop: '0.6rem' }}>
             {localAiReady
               ? 'Gemini Nano is running on this device, so the private steps used on-device AI.'
               : 'Gemini Nano is not available in this browser, so the private steps used the on-device rule engine instead — never the cloud.'}

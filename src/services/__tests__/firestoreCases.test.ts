@@ -226,6 +226,33 @@ describe('firestoreCases Auth, scrubbing & rules compliance', () => {
     expect(pendingRemoteDeleteCount()).toBe(0);
   });
 
+  it('never copies local-only fields (raw source lines) into Firestore payloads', async () => {
+    mockSignInAnonymously.mockResolvedValue({ user: { uid: 'anon_uid_6' } });
+    mockSetDoc.mockResolvedValue(undefined);
+    const record = makeReadyCase();
+    record.triage!.mathFindings = [
+      {
+        id: 'math_benefits_income',
+        label: 'Alternative Monthly Income Threshold',
+        expectedOrRequired: '≥ $580.00 / month',
+        observed: '$705.39 gross pay',
+        status: 'pass',
+        explanation: 'ok',
+        confidence: 'high',
+        source: { docName: 'paystub', line: 'Gross pay 48.50 $705.39 — Employee Unlisted Person 555123456' },
+        metrics: { observed: 705.39 },
+      },
+    ];
+    await syncSanitizedCaseToFirestore(record);
+    await createSanitizedIntakePacket(record);
+    for (const call of mockSetDoc.mock.calls) {
+      const json = JSON.stringify(call[1]);
+      expect(json).not.toContain('Unlisted Person');
+      expect(json).not.toContain('"source"');
+      expect(json).not.toContain('"metrics"');
+    }
+  });
+
   it('reports the exact Firestore payload to the privacy ledger callback', async () => {
     mockSignInAnonymously.mockResolvedValue({ user: { uid: 'anon_uid_5' } });
     mockSetDoc.mockResolvedValue(undefined);

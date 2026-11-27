@@ -601,3 +601,129 @@
     font-size: 0.66rem;
   }
 }
+
+@layer components {
+  .answer-neutral {
+    --answer-accent: var(--ink-secondary);
+  }
+
+  /* Confirm panel: source-linked figures the person checks against their document */
+  .confirm-panel {
+    margin: 0 0 1.35rem;
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-md);
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+  }
+
+  .confirm-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .confirm-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+  }
+
+  .confirm-main {
+    flex: 1 1 320px;
+    min-inline-size: 0;
+  }
+
+  .confirm-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .confirm-value {
+    margin-block: 0.1rem 0.45rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .confirm-reason {
+    margin: 0.4rem 0 0;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--warn-ink);
+  }
+
+  .confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .source-quote {
+    margin: 0;
+    padding: 0.45rem 0.6rem;
+    border-inline-start: 3px solid var(--border-strong);
+    background: var(--bg-well);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  }
+
+  .source-doc {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    margin-block-end: 0.15rem;
+  }
+
+  .source-quote code,
+  .answer-fact-evidence {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .answer-fact-evidence {
+    display: block;
+    margin-block-start: 0.35rem;
+    padding: 0.25rem 0.4rem;
+    border-radius: var(--radius-xs);
+    background: rgba(20, 20, 19, 0.05);
+    font-weight: 400;
+    color: var(--ink-secondary);
+  }
+
+  .fact-uncertain {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-inline-start: 0.4rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: var(--radius-pill);
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    font-size: 0.64rem;
+    letter-spacing: 0.02em;
+    text-transform: none;
+  }
+
+  .answer-unknowns li {
+    border-inline-start-color: var(--warn-border);
+  }
+}
+
+@layer components {
+  .sample-pdf-btn {
+    margin-block-start: 0.6rem;
+    align-self: flex-start;
+  }
+}

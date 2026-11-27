@@ -48,7 +48,10 @@ describe('deterministic case assessment', () => {
     expect(assessment.facts.find((f) => f.id === 'fact_income')?.tone).toBe('good');
     // Hours shortfall is context, not the verdict
     expect(assessment.facts.find((f) => f.id === 'fact_hours')?.tone).toBe('neutral');
-    expect(assessment.caveats.join(' ')).toMatch(/only covers October 16, 2026 – October 31, 2026/);
+    expect(assessment.caveats.join(' ')).toMatch(/cover 16 of the 31 days in October 2026/);
+    // Every figure behind the verdict is high-confidence, so nothing needs confirming
+    expect(assessment.confirmations).toEqual([]);
+    expect(assessment.facts.find((f) => f.id === 'fact_income')?.evidence?.line).toBe('Gross pay 48.50 $705.39');
     expect(assessment.nextSteps.join(' ')).toMatch(/fair hearing/);
   });
 

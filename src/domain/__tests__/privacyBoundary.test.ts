@@ -66,6 +66,40 @@ describe('Unicode-adversarial airlock inputs', () => {
   });
 });
 
+describe('red-team: identifiers the first version missed', () => {
+  const cases: Array<[string, string, RegExp]> = [
+    ['labeled DOB (numeric)', 'DOB: 03/14/1988', /03\/14\/1988/],
+    ['labeled DOB (words)', 'Date of Birth: March 14, 1988', /March 14, 1988/],
+    ['generic Name label', 'Name: Ana Rivera', /Ana Rivera/],
+    ['Medicaid ID', 'Medicaid ID: 9876543210', /9876543210/],
+    ["driver's license", "Driver's License: D1234567", /D1234567/],
+    ['passport', 'Passport No. X12345678', /X12345678/],
+    ['bare 9-digit SSN', 'Applicant 123456789 must reply', /123456789/],
+    ['bare account number', 'Deposit to 000123456789012', /000123456789012/],
+    ['unmasked account last-4 (found in PDF browser test)', 'Direct deposit to account ending 4417', /4417/],
+  ];
+  it.each(cases)('%s is redacted on-device', (_label, raw, leaked) => {
+    const { entities, sanitizedText } = scrub(raw);
+    expect(sanitizedText).not.toMatch(leaked);
+    expect(() => assertNoRawPii(sanitizedText, entities)).not.toThrow();
+  });
+
+  it('the egress guard blocks DOBs and bare long numbers even with no detected entities', () => {
+    expect(() => assertNoRawPii('DOB: 03/14/1988', [])).toThrow(AirlockViolationError);
+    expect(() => assertNoRawPii('acct 000123456789012', [])).toThrow(AirlockViolationError);
+  });
+
+  it('internal identifiers and hashes are not mistaken for SSNs', () => {
+    expect(() => assertNoRawPii('{"id":"case_custom_1795792214549","shareCode":"sd_4a304c37fc724d8486c12de1"}', [])).not.toThrow();
+    expect(detectDeterministicPii('Gross pay $1,561.50 on 2026-10-23').filter((m) => m.category === 'id')).toEqual([]);
+  });
+
+  it('a routing number is one bank entity, not also a duplicate ID chip', () => {
+    const cats = detectDeterministicPii('Direct deposit · Routing 044000037').map((m) => m.category);
+    expect(cats).toEqual(['bank']);
+  });
+});
+
 describe('outbound re-scan regression (found in live share-link test)', () => {
   it('redacts a truncated identifier even when a longer known entity contains it', () => {
     const full = 'Riverside Grocery Co-op\n412 Elm Street, Columbus, OH 43215\nEmployee: Maria L. Alvarez';

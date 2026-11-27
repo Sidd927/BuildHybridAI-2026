@@ -172,8 +172,9 @@ export function App() {
       deadlines: activeCase.triage.deadlines,
       mathFindings: activeCase.triage.mathFindings,
       documents: activeCase.documents,
+      confirmations: activeCase.confirmations,
     });
-  }, [activeCase?.track, activeCase?.triage, activeCase?.documents]);
+  }, [activeCase?.track, activeCase?.triage, activeCase?.documents, activeCase?.confirmations]);
 
   const saveToDisk = useCallback((record: CaseRecord) => {
     if (publicPcModeRef.current) return;
@@ -454,6 +455,7 @@ export function App() {
         queuedForCloudSync: false,
         firestoreShareCode: undefined,
         syncedToFirestoreAt: undefined,
+        confirmations: undefined,
       });
       setStep('intake');
       setLiveStatusMsg('Case type changed. Press “Check my documents” again to update the results.');
@@ -483,7 +485,25 @@ export function App() {
       queuedForCloudSync: hadTriage ? false : activeCase.queuedForCloudSync,
       firestoreShareCode: hadTriage ? undefined : activeCase.firestoreShareCode,
       syncedToFirestoreAt: hadTriage ? undefined : activeCase.syncedToFirestoreAt,
+      // Confirmations describe the old text; ask again after documents change
+      confirmations: undefined,
     });
+  }
+
+  function handleConfirmFigure(key: string, state: 'confirmed' | 'rejected') {
+    if (!activeCase) return;
+    persistCase({ ...activeCase, confirmations: { ...(activeCase.confirmations ?? {}), [key]: state } });
+    setLiveStatusMsg(
+      state === 'confirmed'
+        ? 'Thanks — that number is now treated as confirmed.'
+        : 'Got it — that number is no longer counted. Fix the text in Documents if you can.'
+    );
+  }
+
+  function handleResetConfirmations() {
+    if (!activeCase) return;
+    persistCase({ ...activeCase, confirmations: undefined });
+    setLiveStatusMsg('Your confirmations were cleared.');
   }
 
   function handleAddDocument(doc: DocumentItem) {
@@ -494,7 +514,8 @@ export function App() {
   function handleUpdateDocumentText(docId: string, rawText: string) {
     if (!activeCase) return;
     invalidateTriageForUpdatedDocs(
-      activeCase.documents.map((d) => (d.id === docId ? { ...d, rawText } : d)),
+      // Text the person typed or corrected themselves is their own statement, not an AI reading
+      activeCase.documents.map((d) => (d.id === docId ? { ...d, rawText, textSource: 'typed' as const } : d)),
       'Document text updated.'
     );
   }
@@ -677,6 +698,7 @@ export function App() {
         deadlines: triageSnapshot.deadlines,
         mathFindings: triageSnapshot.mathFindings,
         documents: targetCase.documents,
+        confirmations: targetCase.confirmations,
       });
       const { synthesis, telemetry } = await runCloudGroundedSynthesis({
         sanitizedDocuments: triageSnapshot.sanitizedDocuments,
@@ -685,7 +707,11 @@ export function App() {
         track: targetCase.track,
         jurisdiction: targetCase.jurisdiction,
         entities: triageSnapshot.entities,
-        verifiedFacts: [verified.headline, verified.summary, ...verified.letterPoints],
+        // Only statements backed by high-confidence or person-confirmed figures are labeled "verified"
+        verifiedFacts:
+          verified.status === 'needs_confirmation' || verified.status === 'review'
+            ? verified.letterPoints
+            : [verified.headline, verified.summary, ...verified.letterPoints],
       });
 
       persistCaseById(targetId, (cur) => ({
@@ -1067,6 +1093,8 @@ export function App() {
                 onRunCloudSynthesis={handleRunCloudSynthesis}
                 onQueueOfflineSync={handleQueueOfflineSync}
                 onProceedToPacket={() => setStep('packet')}
+                onConfirm={handleConfirmFigure}
+                onResetConfirmations={handleResetConfirmations}
               />
             )}
 

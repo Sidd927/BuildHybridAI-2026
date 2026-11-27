@@ -33,17 +33,18 @@ ShieldDocket does not choose "on-device or cloud" per call site. Every AI task i
 
 Deterministic code — not AI — decides whether a threshold is met. AI explains, researches, and drafts; the device checks its work:
 
-- **The answer** ([`caseAssessment.ts`](src/domain/caseAssessment.ts)) is computed from exact arithmetic ([`mathVerifier.ts`](src/domain/mathVerifier.ts)) and dates found in the documents. It works offline and cannot hallucinate.
+- **The answer** ([`caseAssessment.ts`](src/domain/caseAssessment.ts)) is computed from exact arithmetic and dates found in the documents. It works offline and cannot hallucinate.
+- **It is never confident without evidence.** [`payExtraction.ts`](src/domain/payExtraction.ts) reads real pay-stub layouts (year-to-date columns, "hours @ rate", one-line PDF text, weekly/semimonthly stubs) by checking that rate × hours = amount, and records the exact line and a confidence for every figure. Duplicates are counted once, pay from the wrong month is set aside, a letter that merely mentions "gross pay" is not a pay stub, and anything uncertain — OCR repairs, year-to-date ambiguity, text that Gemini Nano read from a photo — becomes **"please confirm this number"**, quoting the line it came from. A parsing failure is reported as "we couldn't read this", never as "you're short".
 - **Figure check** ([`claimCheck.ts`](src/domain/claimCheck.ts)) extracts every amount, hour count, percentage, and date from any letter — including Gemini's draft — and flags anything not found in the person's own documents or verified math.
 - **Privacy ledger** (the right-hand panel) records each call's actual `inferenceSource`, the bytes that left the device, a SHA-256 of the exact payload, and the payload itself, so a reviewer can match it against DevTools.
 
 ## The privacy boundary
 
 1. **Normalize** — every check runs on Unicode-normalized text, so full-width digits (`１２３-４５-６７８９`) and zero-width characters can't hide an SSN ([`textNormalize.ts`](src/domain/textNormalize.ts)).
-2. **Detect** — deterministic patterns (SSNs incl. masked forms, routing/account numbers, phones, emails, street and P.O. box addresses, labeled IDs and names, company names) plus names that Gemini Nano finds on-device.
+2. **Detect** — deterministic patterns (SSNs incl. masked and unseparated forms, routing/account numbers incl. last-4, dates of birth, phones, emails, street and P.O. box addresses, Medicaid/member/policy/license/passport IDs, labeled names, company names) plus names that Gemini Nano finds on-device.
 3. **Review** — the person sees their document and the exact de-identified version side by side, can un-hide or add items, and approves before anything is sent.
 4. **Guard** — `assertNoRawPii()` re-scans every outbound AI prompt and Firestore payload and blocks the call if any identifier or hidden detail survives ([`piiAirlock.ts`](src/domain/piiAirlock.ts)).
-5. **Re-hydrate locally** — placeholders like `[PERSON_1]` are filled in only in the browser, right before printing. SSNs and bank numbers are never written back into letters.
+5. **Re-hydrate locally** — placeholders like `[PERSON_1]` are filled in only in the browser, right before printing. SSNs and bank numbers are never written back into letters, and read-aloud only uses on-device voices (Chrome's network voices would send the text to a server).
 
 Firestore security rules independently reject identifier patterns and unknown fields server-side ([`firestore.rules`](firestore.rules)). Share links use unguessable 96-bit codes and are deleted when the case is deleted or the person erases everything; deletions that can't run offline are queued (IDs only) and retried.
 
@@ -60,6 +61,7 @@ Full threat model and limits: [`docs/PRIVACY_AND_SECURITY.md`](docs/PRIVACY_AND_
 3. Scroll to **Privacy check** to see exactly what the cloud would receive.
 4. Optional: **Approve & research my rules with Gemini** (cloud), then open the **Privacy ledger** to inspect the payload.
 5. **Make my response packet** → print, copy, or listen. The figure check confirms every number.
+6. Try the uncertainty handling: in Documents, press **Example: add Maria's Oct 1–15 pay stub (real PDF)** — PDF.js reads it on the device and the answer now covers the whole month. Or paste a stub with scanning errors (`Gross pay 48.5O $7O5.39`) and watch ShieldDocket ask you to confirm the number instead of guessing.
 
 **On-device Gemini Nano** (optional): Chrome desktop 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then use **Download Gemini Nano** in the top bar. Without Nano, the private steps use the on-device rule engine and photos need their key lines typed — nothing falls back to the cloud.
 
@@ -76,13 +78,13 @@ npm run dev
 Without Firebase config, everything on the device still works (documents, answer, privacy check, letter, offline). Cloud research and share links need:
 
 - A Firebase project with **Firebase AI Logic** (Gemini Developer API), **Anonymous Authentication**, and **Cloud Firestore**.
-- **App Check**: for localhost, set `VITE_APPCHECK_DEBUG_TOKEN` to a debug token registered in the Firebase console (or `true`, then register the token the SDK prints). For a hosted build, set `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`.
+- **App Check**: for localhost, set `VITE_APPCHECK_DEBUG_TOKEN` to a debug token registered in the Firebase console (or `true`, then register the token the SDK prints). For a hosted build, set `VITE_RECAPTCHA_V3_SITE_KEY` (free, no billing) or `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, and register the same provider in the console. Debug tokens are never used by production builds.
 - `firebase deploy --only firestore:rules` to apply the rules.
 
 ## Test & build
 
 ```bash
-npm test          # 73 Vitest tests (domain, privacy boundary, routing policy, services, UI flows)
+npm test          # 126 Vitest tests incl. a 35-case realistic/adversarial document corpus
 npm run build     # strict TypeScript + production bundle
 npm run test:live # opt-in: live Firestore rules allow/deny checks with synthetic data + cleanup
 ```

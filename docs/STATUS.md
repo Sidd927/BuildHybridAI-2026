@@ -4,16 +4,18 @@
 
 ## Ready
 
-- Product flow: documents → answer (on-device, exact) → privacy check → optional cloud research → verified response letter → de-identified share link → erase.
+- Product flow: documents → answer (on-device, exact, source-linked) → confirm uncertain figures → privacy check → optional cloud research → verified response letter → de-identified share link → erase.
+- Extraction that handles real pay-stub layouts and never turns an uncertain reading into a confident verdict (35-case adversarial corpus).
 - Sensitivity-gated routing across `ONLY_ON_DEVICE`, `PREFER_ON_DEVICE`, `ONLY_IN_CLOUD`, enforced in code and tests.
 - Privacy fixes: Unicode bypass, truncated-identifier leak, orphaned cloud copies, shared-computer mode, memory-only Firestore cache, self-hosted fonts, patched PDF.js.
-- 73 tests passing; production build passing; CSP verified with the hosting emulator; offline verified in Chromium; Firestore share/erase verified live.
+- 126 tests passing; production build passing; CSP verified with the hosting emulator; offline (including real-PDF reading) verified in Chromium; axe-core WCAG 2.1 AA: 0 violations on 10 screen states; Firestore share/erase verified live.
 - Docs: README, architecture, privacy & security, testing evidence, demo script, Devpost text.
 
 ## Blocked on you (in order of importance)
 
 | # | What | Why I couldn't | Exact action | Critical? |
 |---|---|---|---|---|
+| 0 | **Submit a Devpost draft now** | Devpost's Nov 26 update: "A started draft isn't submitted. Hit Submit now, then keep editing until the deadline." | Open the project on firebasehybridaihackathon.devpost.com → fill the required fields from `docs/SUBMISSION.md` → **Submit**. You can keep editing until Nov 30, 2:00 PM PT. | **Yes** |
 | 1 | **Push the repo to public GitHub** | Publishing is outward-facing; needs your OK. Repo has a local commit only. | `git push -u origin main`, then make `Sidd927/BuildHybridAI-2026` public (Settings → General → Danger zone → Change visibility). Confirm the Apache-2.0 license shows in the About panel. | **Yes** — required for submission |
 | 2 | **App Check for local cloud calls** | Registering a debug token is a credential change; my attempt was blocked by the session's safety classifier. | `firebase appcheck:debugtokens:create --app 1:235746397020:web:742787739f1a25d9c70f99 --display-name local-dev` → copy the printed UUID into `.env.local` as `VITE_APPCHECK_DEBUG_TOKEN=<uuid>` → restart `npm run dev`. | **Yes** for recording the cloud step |
 | 3 | **App Check for the hosted build** | Needs a reCAPTCHA key created under your Google account. | Create a reCAPTCHA **v3** key at google.com/recaptcha/admin (domains: `shielddocket-2026.web.app`, `shielddocket-2026.firebaseapp.com`, `localhost`) → Firebase Console → App Check → Apps → Web → register **reCAPTCHA v3** with the secret key → add `VITE_RECAPTCHA_V3_SITE_KEY=<site key>` to `.env.local`. | **Yes** for judges to use cloud features on the hosted URL |

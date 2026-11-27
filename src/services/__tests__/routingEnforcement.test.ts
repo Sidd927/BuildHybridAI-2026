@@ -135,3 +135,53 @@ describe('policy-enforced routing at the SDK boundary', () => {
     expect(synthesis.actionChecklist[0].title).toContain('(unverified link');
   });
 });
+
+describe('on-device photo transcription is AI output, not ground truth', () => {
+  beforeEach(() => {
+    mockGetGenerativeModel.mockReset();
+    mockGenerateContent.mockReset();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('figures read from a photo by Gemini Nano always require the person’s confirmation', async () => {
+    (window as unknown as { LanguageModel?: unknown }).LanguageModel = {
+      availability: vi.fn(async () => 'available'),
+    };
+    const transcript =
+      'EARNINGS STATEMENT\nPay period: 10/16/2026 - 10/31/2026\nRegular $14.25 46.50 $662.63\nOvertime $21.38 2.00 $42.76\nGross pay 48.50 $705.39\nNet pay $600.61';
+    // 1st call: multimodal photo transcription; 2nd call: text triage
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        response: {
+          inferenceSource: 'on_device',
+          text: () =>
+            JSON.stringify({ extractedText: transcript, personNames: [], organizationNames: [], streetAddresses: [], identifierNumbers: [] }),
+        },
+      })
+      .mockResolvedValueOnce({
+        response: {
+          inferenceSource: 'on_device',
+          text: () =>
+            JSON.stringify({ documentSummary: '', plainLanguageSummary: '', extractedFacts: [], personNames: [], organizationNames: [], streetAddresses: [], identifierNumbers: [] }),
+        },
+      });
+    const notice = {
+      id: 'n', name: 'notice', kind: 'text' as const, mimeType: 'text/plain', addedAt: '',
+      rawText: 'We could not verify your activities for the month of October 2026. You must show at least 80 hours per month or monthly income of at least $580.',
+    };
+    const photo = {
+      id: 'p', name: 'paystub.jpg', kind: 'image' as const, mimeType: 'image/jpeg', addedAt: '', imageBase64: 'AAAA',
+      rawText: '[Image Document: paystub.jpg] — Ready for on-device Gemini Nano multimodal inspection.',
+    };
+    const { updatedDocuments, triage } = await runLocalAirlockTriage([notice, photo], 'benefits');
+    expect(mockGetGenerativeModel.mock.calls.every((c) => (c[1] as { mode: string }).mode === 'only_on_device')).toBe(true);
+    const read = updatedDocuments.find((d) => d.id === 'p')!;
+    expect(read.textSource).toBe('ai_transcription');
+    expect(read.rawText).toContain('Gross pay 48.50 $705.39');
+
+    const { assessCase } = await import('../../domain/caseAssessment');
+    const a = assessCase({ track: 'benefits', deadlines: triage.deadlines, mathFindings: triage.mathFindings, documents: updatedDocuments });
+    expect(a.status).toBe('needs_confirmation');
+    expect(a.confirmations[0].reason).toMatch(/read from a photo by Gemini Nano/);
+  });
+});

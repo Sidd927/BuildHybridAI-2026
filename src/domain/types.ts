@@ -1,5 +1,13 @@
 export type CaseTrack = 'benefits' | 'housing' | 'wages';
 
+export type Confidence = 'high' | 'medium' | 'low';
+
+/** Where a figure came from: the document and the exact line it was read from. */
+export interface SourceRef {
+  docName: string;
+  line: string;
+}
+
 export type WorkspaceStep = 'intake' | 'airlock' | 'grounded' | 'packet';
 
 export type PiiCategory =
@@ -11,6 +19,7 @@ export type PiiCategory =
   | 'phone'
   | 'email'
   | 'org'
+  | 'dob'
   | 'custom';
 
 export interface PiiEntity {
@@ -31,6 +40,11 @@ export interface DocumentItem {
   mimeType: string;
   /** Stored ONLY in local browser memory / IndexedDB. Never sent to Firestore or cloud. */
   rawText: string;
+  /**
+   * Where rawText came from. Text transcribed from a photo by on-device AI is a model's
+   * reading, not the document itself, so figures from it always need the person's confirmation.
+   */
+  textSource?: 'typed' | 'file_text' | 'pdf_text' | 'ai_transcription' | 'sample_transcript';
   /** Optional base64 image payload (without data URL prefix) for on-device multimodal extraction. */
   imageBase64?: string;
   imagePreviewUrl?: string;
@@ -56,9 +70,23 @@ export interface MathFinding {
   explanation: string;
   /** Exact numeric inputs/outputs behind this check (no PII) so downstream logic never re-parses strings. */
   metrics?: Record<string, number>;
+  /** How sure the extraction is; medium/low figures need the person's confirmation before conclusions. */
+  confidence?: Confidence;
+  source?: SourceRef;
 }
 
-export type AssessmentStatus = 'likely_meets' | 'action_needed' | 'at_risk' | 'review';
+export type AssessmentStatus = 'likely_meets' | 'needs_confirmation' | 'action_needed' | 'at_risk' | 'review';
+
+export type ConfirmationState = 'confirmed' | 'rejected';
+
+/** A figure the person is asked to check against their document before it is relied on. */
+export interface ConfirmItem {
+  key: string;
+  label: string;
+  value: string;
+  source: SourceRef;
+  reason: string;
+}
 
 export interface AssessmentFact {
   id: string;
@@ -67,6 +95,9 @@ export interface AssessmentFact {
   tone: 'good' | 'warn' | 'bad' | 'neutral';
   /** Where the number came from, e.g. "October Paystub · line Gross pay". */
   source: string;
+  /** The exact line it was read from, when there is one. */
+  evidence?: SourceRef;
+  confidence?: Confidence;
 }
 
 /** Deterministic, offline, AI-free reading of the case. Computed from documents + verified math only. */
@@ -80,6 +111,10 @@ export interface CaseAssessment {
   letterPoints: string[];
   primaryDeadline?: DeadlineFinding;
   caveats: string[];
+  /** Figures that must be confirmed by the person before the answer can be relied on. */
+  confirmations: ConfirmItem[];
+  /** What ShieldDocket could not determine or deliberately did not count. */
+  unknowns: string[];
 }
 
 export interface LetterFigure {
@@ -188,6 +223,8 @@ export interface CaseRecord {
   queuedForCloudSync: boolean;
   firestoreShareCode?: string;
   syncedToFirestoreAt?: string;
+  /** The person's answers to "is this number right?" keyed by ConfirmItem.key. Stays on the device. */
+  confirmations?: Record<string, ConfirmationState>;
   updatedAt: string;
 }
 

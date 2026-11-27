@@ -11,6 +11,7 @@ import { detectDeterministicPii } from '../domain/piiAirlock';
 import type { CaseRecord, CaseTrack, DocumentItem } from '../domain/types';
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB safety ceiling
+const SAMPLE_PDF_NAME = 'paystub-oct-1-15.pdf';
 
 interface StepIntakeProps {
   activeCase: CaseRecord;
@@ -49,6 +50,17 @@ export function StepIntake({
     else if (!zoomDoc && dialog.open) dialog.close();
   }, [zoomDoc]);
 
+  async function addSamplePdf() {
+    try {
+      const res = await fetch(`/fixtures/${SAMPLE_PDF_NAME}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      await processFiles([new File([blob], SAMPLE_PDF_NAME, { type: 'application/pdf' })]);
+    } catch {
+      setUploadError('The example PDF could not be loaded. You can still upload your own PDF.');
+    }
+  }
+
   async function processFiles(files: FileList | File[]) {
     if (!files || files.length === 0) return;
     setUploadError(null);
@@ -86,6 +98,7 @@ export function StepIntake({
               name: file.name,
               kind: 'pdf',
               mimeType: 'application/pdf',
+              textSource: 'pdf_text',
               rawText:
                 (text || '(PDF contained no selectable text; paste key lines below.)') +
                 (truncated ? '\n\n[Note: Locally capped at first 40 pages.]' : ''),
@@ -127,6 +140,7 @@ export function StepIntake({
             name: file.name,
             kind: 'text',
             mimeType: 'text/plain',
+            textSource: 'file_text',
             rawText: text,
             addedAt: now,
           });
@@ -166,6 +180,7 @@ export function StepIntake({
       name: pasteTitle.trim() || `Pasted Document ${activeCase.documents.length + 1}`,
       kind: 'text',
       mimeType: 'text/plain',
+      textSource: 'typed',
       rawText: pasteText.trim(),
       addedAt: new Date().toISOString(),
     });
@@ -332,6 +347,13 @@ export function StepIntake({
                 ? 'Reading the document on this device…'
                 : 'PDF text is extracted in your browser. Photos are read by Gemini Nano on this device when available; otherwise type the key lines.'}
             </span>
+            {activeCase.id.startsWith('case_benefits_') &&
+              !activeCase.documents.some((d) => d.name === SAMPLE_PDF_NAME) && (
+                <button type="button" className="btn btn-sm sample-pdf-btn" onClick={addSamplePdf} disabled={parsingFile}>
+                  <FilePlus2 size={14} aria-hidden="true" />
+                  Example: add Maria’s Oct 1–15 pay stub (real PDF, made-up data)
+                </button>
+              )}
           </div>
         </div>
 

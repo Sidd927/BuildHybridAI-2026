@@ -16,6 +16,7 @@ import {
 import { rehydrateText } from '../domain/piiAirlock';
 import { buildResponseLetter } from '../domain/responseLetter';
 import { checkLetterFigures } from '../domain/claimCheck';
+import { SPEECH_UNAVAILABLE_MESSAGE, speakOnDevice } from '../lib/speech';
 import type { CaseAssessment, CaseRecord } from '../domain/types';
 
 interface StepActionPacketProps {
@@ -49,6 +50,7 @@ export function StepActionPacket({
   const [showPersonal, setShowPersonal] = useState(true);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [shareCopied, setShareCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [speechNote, setSpeechNote] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const shareTimerRef = useRef<number | null>(null);
 
@@ -130,12 +132,9 @@ export function StepActionPacket({
     }, 2400);
   }
 
-  function handleSpeak() {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(displayedLetter);
-    utter.rate = 0.95;
-    window.speechSynthesis.speak(utter);
+  async function handleSpeak() {
+    const result = await speakOnDevice(displayedLetter);
+    setSpeechNote(result === 'spoken' ? null : result === 'no_local_voice' ? SPEECH_UNAVAILABLE_MESSAGE : 'Read aloud is not supported in this browser.');
   }
 
   const shareUrl = activeCase.firestoreShareCode
@@ -161,6 +160,16 @@ export function StepActionPacket({
       </div>
 
       <div className="panel">
+        {(assessment.status === 'needs_confirmation' || assessment.status === 'review') && (
+          <p className="advisory-note grounding-warn no-print" role="note">
+            <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>
+              {assessment.status === 'needs_confirmation'
+                ? 'Some numbers are not confirmed yet, so this letter leaves them out. Confirm them in “Your answer” to include them.'
+                : 'ShieldDocket could not confirm enough from your documents to argue a specific point, so this letter only encloses your records.'}
+            </span>
+          </p>
+        )}
         {geminiLetter && (
           <div className="segmented no-print" role="radiogroup" aria-label="Letter version">
             <button type="button" role="radio" aria-checked={source === 'verified'} onClick={() => setSource('verified')}>
@@ -210,7 +219,7 @@ export function StepActionPacket({
             {copyStatus === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             {copyStatus === 'copied' ? 'Copied' : copyStatus === 'failed' ? 'Copy failed' : 'Copy text'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={handleSpeak}>
+          <button type="button" className="btn btn-sm" onClick={() => void handleSpeak()}>
             <Volume2 size={14} aria-hidden="true" />
             Read aloud
           </button>
@@ -228,6 +237,12 @@ export function StepActionPacket({
                   : ''}
           </span>
         </div>
+
+        {speechNote && (
+          <p className="field-hint no-print" role="status" style={{ marginTop: '-0.4rem' }}>
+            {speechNote}
+          </p>
+        )}
 
         <div className="folio-sheet-frame">
           <div className="print-letter-sheet">{displayedLetter}</div>

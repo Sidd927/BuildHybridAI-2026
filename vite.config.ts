@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     target: 'esnext',
+    // Lets the service worker precache lazily loaded chunks (PDF.js + worker) for offline use
+    manifest: 'asset-manifest.json',
     rollupOptions: {
       output: {
         // Long-term-cacheable vendor chunks

@@ -414,10 +414,11 @@ export function LandingPage({ onOpenWorkspace }: LandingPageProps) {
 
               <div className="editorial-card">
                 <Calculator size={20} color="#B84A2A" aria-hidden="true" />
-                <h3 className="editorial-card-title">Deterministic Numbers First</h3>
+                <h3 className="editorial-card-title">Exact math — and it asks instead of guessing</h3>
                 <p className="editorial-card-body">
-                  AI models can miscalculate dates and percentages. ShieldDocket runs exact TypeScript verification
-                  for regular earnings, 1.5× overtime checks, lease fee ratios, and calendar deadlines offline.
+                  Pay figures are read by checking that rate × hours = amount, so year-to-date columns and odd layouts
+                  don&apos;t fool it. Every number links to the line it came from, and anything uncertain — a scanning
+                  error, a duplicate stub, text an AI read from a photo — is shown to you to confirm before it counts.
                 </p>
               </div>
             </div>

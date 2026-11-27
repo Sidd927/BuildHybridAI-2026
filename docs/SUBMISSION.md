@@ -15,11 +15,12 @@ By January 1, 2027, states must begin enforcing the federal Medicaid community e
 ## What it does
 
 1. **Reads documents on the device.** Photos, PDFs, or pasted text are opened in the browser. Gemini Nano (when available) reads photos and finds names on-device; an on-device rule engine covers browsers without Nano.
-2. **Gives the answer first.** Exact arithmetic — not a model — checks pay lines, overtime multipliers, hours and income thresholds, late-fee ratios, and deadlines. The example: Maria is 11.5 hours short of 80, but her $705.39 pay stub already meets the $580 income option. ShieldDocket says so immediately, with the deadline and next steps.
-3. **Shows exactly what the cloud would see.** 19 personal details are replaced with placeholders; the person can un-hide or add items, then approve.
-4. **Researches with cloud Gemini — only if approved.** The de-identified brief goes to `gemini-4-hydrogen` with Google Search for rules, a checklist, and free legal help. If Search isn't available, the answer is labeled "not web-verified".
-5. **Writes a letter that argues for the person.** Only verified, supportive facts. Real name and case number are filled in locally. A **figure check** confirms every amount, hour, and date — including in Gemini's draft — appears in the person's own documents.
-6. **Shares safely, erases completely.** A de-identified link for a caseworker; shared-computer mode; one-click erase that also deletes cloud copies. Works offline as a PWA.
+2. **Gives the answer first — and shows where every number came from.** Exact arithmetic — not a model — checks pay lines, overtime multipliers, hours and income thresholds, late-fee ratios, and deadlines. The example: Maria is 11.5 hours short of 80, but her $705.39 pay stub already meets the $580 income option. ShieldDocket says so immediately, with the deadline, next steps, and the exact line each figure was read from.
+3. **Asks instead of guessing.** Real pay stubs are messy: year-to-date columns, "hours @ rate", scanned text with O's for zeros, two stubs for the same dates. ShieldDocket reads them by checking that rate × hours = amount, counts duplicates once, sets aside pay from the wrong month, refuses to treat a letter that merely mentions "gross pay" as a pay stub — and when anything is uncertain (including text Gemini Nano read from a photo), it asks the person to confirm that number before it draws a conclusion.
+4. **Shows exactly what the cloud would see.** 19 personal details are replaced with placeholders; the person can un-hide or add items, then approve.
+5. **Researches with cloud Gemini — only if approved.** The de-identified brief goes to `gemini-4-hydrogen` with Google Search for rules, a checklist, and free legal help. If Search isn't available, the answer is labeled "not web-verified".
+6. **Writes a letter that argues for the person.** Only verified, supportive facts. Real name and case number are filled in locally. A **figure check** confirms every amount, hour, and date — including in Gemini's draft — appears in the person's own documents.
+7. **Shares safely, erases completely.** A de-identified link for a caseworker; shared-computer mode; one-click erase that also deletes cloud copies. Works offline as a PWA.
 
 ## How we built it — Firebase AI Logic
 
@@ -33,17 +34,19 @@ The service layer can only create models through that table, and tests assert th
 
 Other Firebase products: **App Check** (required for AI Logic), **Anonymous Authentication**, **Cloud Firestore** with security rules that reject identifier patterns and unknown fields, and **Firebase Hosting** with a strict CSP.
 
-Stack: React 19, TypeScript, Vite, PDF.js (in-browser, hardened), self-hosted fonts, service worker, Vitest (73 tests).
+Stack: React 19, TypeScript, Vite, PDF.js (in-browser, hardened), self-hosted fonts, service worker, Vitest (126 tests), axe-core accessibility checks.
 
 ## Challenges
 
 - **Privacy is only as strong as its weakest boundary.** We found and fixed an SSN bypass using full-width digits and zero-width characters, and — during a live share-link test — an address fragment that survived because a summary was truncated before redaction.
 - **AI is good at language, not at deciding eligibility.** We moved the decision into deterministic code and gave AI the jobs it's good at, then made the device check AI's numbers.
+- **Our own parser was overconfident.** Red-teaming it with realistic stubs showed it could say "you qualify" for a duplicated or wrong-month stub — and "80 hours short" for any layout it couldn't read. We rebuilt extraction around arithmetic self-consistency, source lines, confidence, and person confirmation, with a 35-case adversarial corpus.
 - **Free-tier reality.** Google Search grounding may be unavailable without billing, so the app never fakes citations and says when an answer isn't web-verified.
 
 ## Accomplishments
 
-- The answer is computed on-device in ~20 ms with zero network requests (verified in the browser).
+- The answer is computed on-device in ~20 ms with zero network requests (verified in the browser), and it works fully offline — including reading a real PDF.
+- Uncertain figures are never silently trusted: every number links to its source line, and the person confirms anything the device couldn't verify.
 - A letter a person could actually mail, with every figure traced to their documents.
 - Routing that is enforced and tested, not just described.
 
@@ -53,7 +56,7 @@ Hybrid inference is most valuable when the routing decision is about *what data 
 
 ## What's next
 
-Pilot with a legal-aid intake team; state-specific Medicaid notice templates; Spanish; on-device OCR for photos when Nano is unavailable; Android with Gemini Nano via the same Firebase AI Logic SDK.
+Pilot with a legal-aid intake team; state-specific Medicaid notice templates; Spanish; on-device OCR for photos when Nano is unavailable; Gemini Nano proposing structured fields that the deterministic layer verifies; Android with Gemini Nano via the same Firebase AI Logic SDK.
 
 ## Built during the submission period
 

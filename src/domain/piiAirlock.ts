@@ -11,6 +11,7 @@
  */
 import type { PiiCategory, PiiEntity, TokenVault } from './types';
 import { normalizeForPrivacy } from './textNormalize';
+import { DATE_TOKEN_SOURCE } from './dates';
 
 export class AirlockViolationError extends Error {
   constructor(message: string) {
@@ -35,6 +36,7 @@ const TOKEN_PREFIX: Record<PiiCategory, string> = {
   email: 'EMAIL',
   org: 'ORG',
   custom: 'REDACTED',
+  dob: 'DOB',
 };
 
 const DASH_CLASS = '\\-\u2010-\u2015\u2212';
@@ -66,6 +68,12 @@ const PATTERNS: Array<{ category: PiiCategory; regex: RegExp; group?: number }> 
     category: 'bank',
     regex:
       /\b(?:(?:Routing|ABA)(?:[ \t]*(?:No\.?|Number|#))?[ \t]*(?::|\|)?[ \t]*\d{9}|(?:(?:Direct[ \t]+Deposit|Checking|Savings|Account|Acct)(?:[ \t]*(?:ending(?:[ \t]+in)?|#|No\.?|Number))?[ \t]*(?::|\|)?[ \t]*(?:[•*xX]{2,8}[- \t]*\d{3,6}|\d{6,17})))\b/gi,
+  },
+  // "account ending 4417", "card ending in 1234" — last digits of an account, masked or not
+  {
+    category: 'bank',
+    regex:
+      /\b(?:account|acct|card|checking|savings|debit)[ \t]+(?:number[ \t]+)?ending(?:[ \t]+in)?[ \t]*(?::|#)?[ \t]*[•*xX]{0,8}[- \t]*\d{3,6}\b/gi,
   },
   // Emails
   {
@@ -112,14 +120,30 @@ const PATTERNS: Array<{ category: PiiCategory; regex: RegExp; group?: number }> 
   {
     category: 'id',
     regex:
-      /\b(?:Case[ \t]*(?:number|no\.?|#|reference[ \t]*#)|Individual[ \t]*ID|Employee[ \t]*ID|Check[ \t]*#|Member[ \t]*ID|Account[ \t]*ID|Reference[ \t]*#|Claim[ \t]*(?:number|no\.?|#))[ \t]*(?::|\|)?[ \t]*([A-Z0-9][A-Z0-9-]{2,24}(?:[ \t][0-9][0-9-]{1,10}){0,3})(?![A-Za-z0-9])/gi,
+      /\b(?:Case[ \t]*(?:number|no\.?|#|reference[ \t]*#)|(?:Individual|Employee|Member|Account|Medicaid|Medicare|Client|Recipient|Beneficiary|Participant|Patient|Student|Customer|Household|Applicant|Enrollee|Subscriber|State|Taxpayer)[ \t]*(?:ID|I\.D\.|No\.?|Number|#)|Check[ \t]*#|Reference[ \t]*(?:#|No\.?|Number)|Ref[ \t]*#|Claim[ \t]*(?:ID|number|no\.?|#)|Policy[ \t]*(?:number|no\.?|#)|Group[ \t]*(?:number|no\.?|#)|Docket[ \t]*(?:number|no\.?|#)|File[ \t]*(?:number|no\.?|#)|Application[ \t]*(?:ID|number|no\.?|#)|Confirmation[ \t]*(?:number|no\.?|#)|Driver'?s?[ \t]+Licen[cs]e(?:[ \t]*(?:number|no\.?|#))?|Passport(?:[ \t]*(?:number|no\.?|#))?|A[ \t-]*Number|Alien[ \t]+(?:Registration[ \t]+)?Number|EIN|ITIN|DL[ \t]*#)[ \t]*(?::|\|)?[ \t]*([A-Z0-9][A-Z0-9-]{2,24}(?:[ \t][0-9][0-9-]{1,10}){0,3})(?![A-Za-z0-9])/gi,
+    group: 1,
+  },
+  // Labeled dates of birth ("DOB: 03/14/1988", "Date of Birth: March 14, 1988")
+  {
+    category: 'dob',
+    regex: new RegExp(
+      `\\b(?:DOB|D\\.O\\.B\\.?|Date[ \\t]+of[ \\t]+Birth|Birth[ \\t]*date|Birthday|Born(?:[ \\t]+on)?)[ \\t]*(?::|\\|)?[ \\t]*(${DATE_TOKEN_SOURCE})`,
+      'gi'
+    ),
     group: 1,
   },
   // Labeled person names (supports colons, table pipes "|", Unicode accents, hyphenated & apostrophe surnames)
   {
     category: 'person',
     regex:
-      /\b(?:Employee|Tenant|Resident|Applicant|Claimant|Recipient|Member|Payee|Patient|Landlord|Employer|Manager|Supervisor|Representative|Client|Worker)(?:[ \t]+Name)?[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'\u2019-]{1,24}(?:[ \t]+\p{Lu}\.?)?(?:[ \t]+\p{Lu}[\p{L}'\u2019-]{1,24}){1,2})\b/gu,
+      /\b(?:Employee|Tenant|Resident|Applicant|Claimant|Recipient|Member|Payee|Patient|Landlord|Employer|Manager|Supervisor|Representative|Client|Worker|Beneficiary|Enrollee|Insured|Subscriber|Spouse|Parent|Guardian|Head[ \t]+of[ \t]+Household|Account[ \t]+Holder)(?:[ \t]+Name)?[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'\u2019-]{1,24}(?:[ \t]+\p{Lu}\.?)?(?:[ \t]+\p{Lu}[\p{L}'\u2019-]{1,24}){1,2})\b/gu,
+    group: 1,
+  },
+  // Generic "Name:", "Full Name:", "Legal Name |"
+  {
+    category: 'person',
+    regex:
+      /\b(?:(?:Full|First|Last|Legal|Printed)[ \t]+)?Name[ \t]*(?::|\|)[ \t]*(\p{Lu}[\p{L}'’-]{1,24}(?:[ \t]+\p{Lu}\.?)?(?:[ \t]+\p{Lu}[\p{L}'’-]{1,24}){1,2})\b/gu,
     group: 1,
   },
   // "Ms./Mr./Mrs./Mx. FullOrLastName" or "confirms that FullName"
@@ -137,6 +161,10 @@ const PATTERNS: Array<{ category: PiiCategory; regex: RegExp; group?: number }> 
     group: 1,
   },
 ];
+
+// Unlabeled 9–17 digit runs: SSNs typed without dashes, bank/account/member numbers.
+// Underscore and letter boundaries keep internal IDs and hashes (case_1795…, sd_4a30…) out.
+const BARE_LONG_NUMBER_REGEX = /(?<![A-Za-z0-9_$.,\-/])\d{9,17}(?![A-Za-z0-9_.,\-/])/g;
 
 // Standalone recipient name at top of formal notice (line immediately before a street address)
 const RECIPIENT_BEFORE_ADDRESS_REGEX =
@@ -185,6 +213,14 @@ export function detectDeterministicPii(input: string): RawMatch[] {
       }
       matches.push({ original: value, category, source: 'regex' });
     }
+  }
+
+  BARE_LONG_NUMBER_REGEX.lastIndex = 0;
+  let bm: RegExpExecArray | null;
+  while ((bm = BARE_LONG_NUMBER_REGEX.exec(text)) !== null) {
+    const digits = bm[0];
+    if (matches.some((m) => m.original.replace(/\D/g, '').includes(digits))) continue;
+    matches.push({ original: digits, category: 'id', source: 'regex' });
   }
 
   RECIPIENT_BEFORE_ADDRESS_REGEX.lastIndex = 0;
@@ -400,6 +436,23 @@ export function assertNoRawPii(rawOutboundPayload: string, entities: PiiEntity[]
   ) {
     throw new AirlockViolationError(
       'Privacy Airlock blocked outbound request: an unredacted bank routing or account number was detected.'
+    );
+  }
+
+  // 2b. Hard-block labeled dates of birth and unlabeled 9–17 digit runs (SSNs / account numbers)
+  if (
+    new RegExp(`\\b(?:DOB|D\\.O\\.B\\.?|Date\\s+of\\s+Birth|Birth\\s*date)\\s*[:|]?\\s*(?:${DATE_TOKEN_SOURCE})`, 'i').test(
+      outboundPayload
+    )
+  ) {
+    throw new AirlockViolationError('Privacy Airlock blocked outbound request: an unredacted date of birth was detected.');
+  }
+  BARE_LONG_NUMBER_REGEX.lastIndex = 0;
+  const bareNumber = BARE_LONG_NUMBER_REGEX.test(outboundPayload);
+  BARE_LONG_NUMBER_REGEX.lastIndex = 0;
+  if (bareNumber) {
+    throw new AirlockViolationError(
+      'Privacy Airlock blocked outbound request: an unredacted 9+ digit number (possible SSN or account number) was detected.'
     );
   }
 

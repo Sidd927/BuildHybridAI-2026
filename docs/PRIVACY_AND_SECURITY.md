@@ -10,8 +10,13 @@
 |---|---|---|
 | Raw documents sent to a cloud model | Routing policy pins raw-document tasks to `ONLY_ON_DEVICE`; no cloud fallback; enforced by unit tests | Verified (unit + browser network log) |
 | Identifier survives redaction into a cloud prompt | Detection + person review + `assertNoRawPii()` on every outbound prompt | Verified (unit, adversarial) |
-| Identifier hidden with Unicode tricks (full-width digits, zero-width characters, NBSP, non-Latin digits) | NFKC normalization + invisible-char stripping + digit folding before every check | **Fixed this iteration** — previously bypassed both detection and the guard |
-| Identifier cut in half by truncation (e.g. a summary ending "412 Elm Street, C") | Summaries are built from verified numbers, not raw text; the outbound re-scan redacts fragments even when a longer known entity "contains" them | **Fixed this iteration** — found in a live share-link test |
+| Identifier hidden with Unicode tricks (full-width digits, zero-width characters, NBSP, non-Latin digits) | NFKC normalization + invisible-char stripping + digit folding before every check | **Fixed** — previously bypassed both detection and the guard |
+| Identifier cut in half by truncation (e.g. a summary ending "412 Elm Street, C") | Summaries are built from verified numbers, not raw text; the outbound re-scan redacts fragments even when a longer known entity "contains" them | **Fixed** — found in a live share-link test |
+| Identifiers the first version missed: labeled dates of birth, `Name:` labels, Medicaid/member/policy IDs, driver's license and passport numbers, unlabeled 9–17 digit numbers (SSNs without dashes, account numbers), unmasked "account ending 4417" | New detection patterns + egress-guard rules for DOBs and bare long numbers; boundaries keep internal IDs/hashes from false positives | **Fixed** — found by red-team probes and a real-PDF browser test |
+| Hidden egress via read-aloud: Chrome's network speech voices send text to a server | Read-aloud only uses voices with `localService === true`; otherwise it refuses and explains | **Fixed** (unit-tested) |
+| Local-only fields (raw source lines) copied into cloud payloads | Firestore payloads built from an explicit field allow-list, not object spreads | **Fixed** (unit-tested) |
+| An AI's reading of a photo treated as fact | Text transcribed by Gemini Nano is tagged `ai_transcription`; every figure from it requires the person's confirmation | **Added** (mocked Nano test) |
+| A misleading document changes the answer (e.g. a letter saying "Gross pay $5,000", a duplicate stub, a stub from another month) | Pay stubs require several independent features; duplicates counted once; out-of-month pay excluded; conflicts flagged; uncertain figures need confirmation | **Fixed** — previously produced a false "you likely meet the requirement" |
 | Identifier written to Firestore | Same guard on the JSON payload + Firestore rules reject SSN/routing/email/phone patterns and unknown fields | Verified live (payload scan, rules deployed) |
 | Prompt injection inside a document ("ignore previous instructions…", phishing links) | Document text fenced as untrusted; system instruction; numbers constrained to verified facts; non-source links flagged; figure check; no tool/function calling exposed | Partially verified (unit tests on output handling); model compliance not guaranteed |
 | Malicious PDF | PDF.js upgraded to 6.5.438 (fixes GHSA-hq66-cqwq-w95j, arbitrary JS on malicious PDF), XFA off, no font-face injection, 15 MB / 40-page caps | Dependency verified; no exploit test |
@@ -34,6 +39,9 @@ Every one of these is recorded in the privacy ledger with byte count, SHA-256, a
 
 ## Honest limits
 
+- **Medical information** (diagnoses, conditions) is not detected automatically; hide it with "Hide something else" before approving.
+- **Browser history** keeps share-link URLs (`?intake=sd_…`) visited on this device; the code reveals only de-identified data and stops working once deleted.
+- **Copying the letter** puts your re-hydrated details on the clipboard — that's your action, but worth knowing on a shared computer.
 - **Detection is pattern-based when Gemini Nano is off.** Unlabeled names in free text ("tell Sam at the corner store"), uncommon ID formats, and some organization names without a legal suffix (e.g. "Eastside Community Food Pantry") can be missed. That is why the person reviews the de-identified text and can hide anything before approving. The tool reduces risk; it cannot guarantee zero identifying information.
 - **Quasi-identifiers remain**: city/state, ZIP codes in agency addresses, dollar amounts, and dates are kept because they are needed for the answer.
 - **Firestore rules check top-level string fields**, not every nested list item; nested content relies on the client-side guard.
