@@ -1,0 +1,52 @@
+@media print {
+  @page {
+    margin: 0.75in;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .top-bar,
+  .case-rail,
+  .mobile-rail-toggle,
+  .step-nav,
+  .inspector-pane,
+  .no-print {
+    display: none !important;
+  }
+
+  .app-shell,
+  .app-shell.inspector-collapsed {
+    display: block !important;
+  }
+
+  .main-stage {
+    padding: 0 !important;
+    overflow: visible !important;
+    max-inline-size: none !important;
+  }
+
+  .workspace-stage-inner {
+    max-inline-size: none !important;
+    margin: 0 !important;
+  }
+
+  .panel,
+  .folio-sheet-frame {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .print-letter-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    font-size: 11pt !important;
+    line-height: 1.55 !important;
+    color: #000000 !important;
+  }
+}

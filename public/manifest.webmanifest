@@ -1,0 +1,17 @@
+{
+  "name": "ShieldDocket — Civic & Worker Privacy Airlock",
+  "short_name": "ShieldDocket",
+  "description": "Offline-capable, privacy-preserving hybrid AI workspace for housing, wage, and benefits verification.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F3",
+  "theme_color": "#0B6E5C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

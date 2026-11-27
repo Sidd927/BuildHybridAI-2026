@@ -1,0 +1,25 @@
+# Phase A — Independent Hackathon Alignment Audit
+
+**Audit Date:** November 25, 2026  
+**Authoritative Sources:**
+- Devpost Overview & Judging: `https://firebasehybridaihackathon.devpost.com/`
+- Official Rules: `https://firebasehybridaihackathon.devpost.com/rules`
+- Firebase AI Logic Web Hybrid Docs: `https://firebase.google.com/docs/ai-logic/hybrid/web/get-started`
+- Grounding with Google Search Terms: `https://firebase.google.com/docs/ai-logic/grounding-google-search`
+
+---
+
+## Requirement-by-Requirement Verification Table
+
+| Official Requirement | Official Source | What ShieldDocket Implements | Evidence in Code | Evidence in Running App | Verification Status | Risk | Required Action |
+|---|---|---|---|---|---|---|---|
+| **Use Firebase AI Logic Hybrid SDK at runtime** (imported and actually called, not just README) | Devpost Overview & Rules §6 | Calls `getAI`, `getGenerativeModel`, `GoogleAIBackend`, `InferenceMode.ONLY_ON_DEVICE`, `PREFER_ON_DEVICE`, `ONLY_IN_CLOUD`, `initializeDeviceModel`, `inferenceSource` | `src/lib/firebase.ts`, `src/services/hybridAi.ts` | Hybrid Inspector renders live `actualSource` & `requestedMode` | **PARTIAL** — Unit tested & bundled (`tsc -b && vite build`), live browser/cloud run unverified | **HIGH** | Verify live Chrome 158 `on_device` + live Firebase Cloud `in_cloud` before submission |
+| **Target at least one valid platform** (Web/Chrome w/ Gemini Nano 4, Android, or iOS) | Devpost Rules §6 | Targets Web (Chrome Desktop v139+ w/ Gemini Nano 4 + PWA) | `src/services/hybridAi.ts`, `public/manifest.webmanifest`, `public/sw.js` | Built for Chrome Desktop Web + responsive layout | **PARTIAL** — Single-platform Web (eligible for Best Web/Chrome \$3k & Grand Prize \$10k) | **LOW** | Confirm live execution in Chrome 158 (`158.0.8127.37`) |
+| **On-device execution + Cloud fallback** | Devpost Overview | `ONLY_ON_DEVICE` for PII airlock & triage; `PREFER_ON_DEVICE` for plain-language simplifier (`gemini-3.5-flash-lite` fallback); `ONLY_IN_CLOUD` (`gemini-4-hydrogen`) for Search-grounded synthesis | `src/services/hybridAi.ts` lines 168–360, 405–580 | Step 2 & Step 3 workflow + Inspector log | **PARTIAL** — Deterministic local & error paths tested in Vitest; live Chrome Nano & Cloud pending | **HIGH** | Fix `Schema.toJSON()` for `responseConstraint` & verify live Chrome Nano |
+| **App Check Integration** (required since Nov 2, 2026; debug tokens accepted) | Devpost Rules §6 & `ai-logic/app-check` | Initializes `ReCaptchaEnterpriseProvider` in prod and `FIREBASE_APPCHECK_DEBUG_TOKEN` in `DEV` | `src/lib/firebase.ts` lines 67–85 | Inspector reports `App Check Enforced` status | **UNVERIFIED AT RUNTIME** — No `.env.local` or Firebase project connected yet | **HIGH** | Connect Firebase project in `.env.local` & verify App Check passes cloud calls |
+| **Supporting Firebase Products** (Firestore, Auth, Remote Config, Hosting) | Devpost Rules §6 | Firebase Auth (Anonymous + Google), Cloud Firestore (`persistentLocalCache`, `firestore.rules`), Firebase Hosting (`firebase.json`) | `src/lib/firebase.ts`, `src/services/firestoreCases.ts`, `firebase.json`, `firestore.rules` | Step 4 Share Code UI (currently lacks read-back viewer for `?intake=`!) | **PARTIAL** — Compiled; no emulator/live write tested yet; `?intake=` viewer missing | **MEDIUM** | Add `?intake=<shareCode>` preview/viewer & run Firestore rules/emulator check |
+| **Grounding with Google Search Display Terms** (`searchEntryPoint` + `groundingChunks`) | `ai-logic/grounding-google-search` | Displays `groundingChunks` clickable links, **but misses required `searchEntryPoint.renderedContent` Google Search Suggestions widget!** | `src/services/hybridAi.ts` lines 515–525, `src/components/StepGroundedPlan.tsx` | Missing Google Search Suggestions chip | **DEFECT FOUND** | **HIGH** | Capture & safely render `searchEntryPoint.renderedContent` in sandboxed iframe + show `webSearchQueries` |
+| **Public Open-Source Repo (Apache preferred), No Secrets in Git** | Devpost Rules §6 & Testing | Apache-2.0 `LICENSE`, `.gitignore` excludes `.env*`, zero secrets in repo | `LICENSE`, `.gitignore`, `.env.example` | N/A | **VERIFIED** | **LOW** | Push public repo with user approval before deadline |
+| **Free & Accessible Testing Until Dec 16, 2026** | Devpost Rules §6 | Uses **billing-not-required** models (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`) + local Gemini Nano | `src/services/hybridAi.ts` | Free-tier compatible | **VERIFIED (BY SPEC)** | **LOW** | Deploy to Firebase Hosting with user approval |
+| **Demo Video (YouTube, Public, ≤ 3 min, English)** | Devpost Rules §6 | Script (`2:45`), shot list, and recording guide prepared | `submission/DEMO_VIDEO_SCRIPT.md`, `DEMO_SHOT_LIST.md` | Not yet recorded | **NOT YET DONE** | **HIGH** | Record after live Chrome + Cloud verification |
+| **Deadline Compliance** | Devpost Schedule | Nov 30, 2026 @ 2:00 PM PST (5 days remaining from Nov 25, 2026) | `research/HACKATHON_REQUIREMENTS.md` | — | **ON TRACK** | **LOW** | Finish fixes & testing before Nov 28 |

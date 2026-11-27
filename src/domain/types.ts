@@ -1,0 +1,201 @@
+export type CaseTrack = 'benefits' | 'housing' | 'wages';
+
+export type WorkspaceStep = 'intake' | 'airlock' | 'grounded' | 'packet';
+
+export type PiiCategory =
+  | 'person'
+  | 'address'
+  | 'ssn'
+  | 'bank'
+  | 'id'
+  | 'phone'
+  | 'email'
+  | 'org'
+  | 'custom';
+
+export interface PiiEntity {
+  id: string;
+  original: string;
+  token: string;
+  category: PiiCategory;
+  source: 'regex' | 'on_device_ai' | 'user';
+  enabled: boolean;
+}
+
+export type TokenVault = Record<string, string>;
+
+export interface DocumentItem {
+  id: string;
+  name: string;
+  kind: 'image' | 'pdf' | 'text';
+  mimeType: string;
+  /** Stored ONLY in local browser memory / IndexedDB. Never sent to Firestore or cloud. */
+  rawText: string;
+  /** Optional base64 image payload (without data URL prefix) for on-device multimodal extraction. */
+  imageBase64?: string;
+  imagePreviewUrl?: string;
+  pageCount?: number;
+  addedAt: string;
+}
+
+export interface DeadlineFinding {
+  id: string;
+  label: string;
+  dateISO: string;
+  daysRemaining: number;
+  urgency: 'critical' | 'urgent' | 'upcoming' | 'passed';
+  sourceDoc: string;
+}
+
+export interface MathFinding {
+  id: string;
+  label: string;
+  expectedOrRequired: string;
+  observed: string;
+  status: 'pass' | 'warning' | 'discrepancy';
+  explanation: string;
+  /** Exact numeric inputs/outputs behind this check (no PII) so downstream logic never re-parses strings. */
+  metrics?: Record<string, number>;
+}
+
+export type AssessmentStatus = 'likely_meets' | 'action_needed' | 'at_risk' | 'review';
+
+export interface AssessmentFact {
+  id: string;
+  label: string;
+  value: string;
+  tone: 'good' | 'warn' | 'bad' | 'neutral';
+  /** Where the number came from, e.g. "October Paystub · line Gross pay". */
+  source: string;
+}
+
+/** Deterministic, offline, AI-free reading of the case. Computed from documents + verified math only. */
+export interface CaseAssessment {
+  status: AssessmentStatus;
+  headline: string;
+  summary: string;
+  facts: AssessmentFact[];
+  nextSteps: string[];
+  /** Plain factual sentences that support the person's position, safe to place in a response letter. */
+  letterPoints: string[];
+  primaryDeadline?: DeadlineFinding;
+  caveats: string[];
+}
+
+export interface LetterFigure {
+  text: string;
+  kind: 'money' | 'hours' | 'percent' | 'date';
+  normalized: string;
+  verified: boolean;
+}
+
+export interface LetterFigureCheck {
+  figures: LetterFigure[];
+  verifiedCount: number;
+  unknownPlaceholders: string[];
+}
+
+export interface LocalTriageResult {
+  /** Local-only pre-redaction text kept in IndexedDB so interactive toggles re-scrub cleanly. */
+  rawDocumentSummary: string;
+  rawPlainLanguageSummary: string;
+  rawExtractedFacts: string[];
+  /** Sanitized copies safe for display in Airlock-cleared UI and Firestore. */
+  documentSummary: string;
+  plainLanguageSummary: string;
+  detectedTrack: CaseTrack;
+  extractedFacts: string[];
+  deadlines: DeadlineFinding[];
+  mathFindings: MathFinding[];
+  entities: PiiEntity[];
+  sanitizedDocuments: Array<{
+    docId: string;
+    name: string;
+    sanitizedText: string;
+  }>;
+  bytesOriginal: number;
+  bytesRedacted: number;
+  inferenceSource: 'on_device' | 'local_deterministic' | 'in_cloud';
+  modelUsed: string;
+  latencyMs: number;
+}
+
+export interface GroundedCitation {
+  title: string;
+  url: string;
+}
+
+export interface GroundedActionItem {
+  id: string;
+  priority: 'immediate' | 'this_week' | 'prepare';
+  title: string;
+  detail: string;
+  completed?: boolean;
+}
+
+export interface GroundedSynthesis {
+  /** Whether Google Search grounding actually ran and returned web sources. */
+  groundingStatus?: 'web_grounded' | 'search_unavailable' | 'no_sources';
+  situationOverview: string;
+  applicableRulesSummary: string;
+  actionChecklist: GroundedActionItem[];
+  legalAidGuidance: string;
+  draftResponseLetterTemplate: string;
+  citations: GroundedCitation[];
+  /** Required Google Search Suggestions widget HTML returned by groundingMetadata.searchEntryPoint */
+  searchEntryPointHtml?: string;
+  webSearchQueries?: string[];
+  disclaimer: string;
+  inferenceSource: 'in_cloud' | 'offline_queued';
+  modelUsed: string;
+  generatedAt: string;
+}
+
+export interface TelemetryEvent {
+  id: string;
+  timestamp: string;
+  operation: string;
+  requestedMode: 'only_on_device' | 'prefer_on_device' | 'only_in_cloud' | 'local_deterministic';
+  actualSource: 'on_device' | 'in_cloud' | 'local_deterministic' | 'queued_offline';
+  model: string;
+  latencyMs: number;
+  approxTokens: number;
+  piiItemsWithheld: number;
+  note?: string;
+  /** Privacy ledger: exactly what (if anything) left the device for this call. */
+  egress?: EgressRecord;
+}
+
+export interface EgressRecord {
+  destination: 'none' | 'firebase_ai_cloud' | 'cloud_firestore';
+  bytes: number;
+  /** SHA-256 of the exact outbound payload, so a reviewer can match it against network logs. */
+  sha256?: string;
+  /** The exact de-identified payload sent (kept only in this browser's local vault). */
+  payload?: string;
+}
+
+export interface CaseRecord {
+  id: string;
+  title: string;
+  track: CaseTrack;
+  jurisdiction: string;
+  documents: DocumentItem[];
+  triage?: LocalTriageResult;
+  tokenVault: TokenVault;
+  grounded?: GroundedSynthesis;
+  telemetry: TelemetryEvent[];
+  queuedForCloudSync: boolean;
+  firestoreShareCode?: string;
+  syncedToFirestoreAt?: string;
+  updatedAt: string;
+}
+
+export interface DeviceCapabilityStatus {
+  supportedBrowser: boolean;
+  textAvailability: 'available' | 'downloadable' | 'downloading' | 'unavailable';
+  multimodalAvailability: 'available' | 'downloadable' | 'downloading' | 'unavailable';
+  downloadProgress?: number;
+  checkedAt: string;
+  detail: string;
+}

@@ -1,0 +1,125 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Blocks SSNs (dash/dot/space/en-dash/em-dash + masked X/*/bullet + labeled 9-digit),
+    // routing/ABA numbers, email addresses, and raw phone numbers across multiline strings.
+    function hasNoRawIdentifiers(text) {
+      return text is string
+        && !text.matches('(?s).*\\b\\d{3}[-.\\s–—]+\\d{2}[-.\\s–—]+\\d{4}\\b.*')
+        && !text.matches('(?s).*[Xx*•]{3}[-.\\s–—]+[Xx*•]{2}[-.\\s–—]+\\d{4}.*')
+        && !text.matches('(?is).*\\b(?:ssn|social\\s+security|ss#)\\b.{0,24}\\b\\d{9}\\b.*')
+        && !text.matches('(?is).*\\b(?:routing|aba)(?:\\s*(?:no\\.?|number|#))?:?\\s*\\d{9}\\b.*')
+        && !text.matches('(?s).*\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b.*')
+        && !text.matches('(?s).*(?:\\(\\d{3}\\)[-.\\s–—]?|\\b\\d{3}[-.\\s–—])\\d{3}[-.\\s–—]\\d{4}\\b.*');
+    }
+
+    function hasValidGroundedPlan(plan) {
+      return plan == null || (
+        plan is map
+        && plan.keys().hasOnly([
+          'situationOverview',
+          'applicableRulesSummary',
+          'actionChecklist',
+          'citations'
+        ])
+        && hasNoRawIdentifiers(plan.situationOverview)
+        && plan.situationOverview.size() <= 4000
+        && hasNoRawIdentifiers(plan.applicableRulesSummary)
+        && plan.applicableRulesSummary.size() <= 4000
+        && plan.actionChecklist is list
+        && plan.actionChecklist.size() <= 50
+        && plan.citations is list
+        && plan.citations.size() <= 50
+      );
+    }
+
+    function hasValidSanitizedCaseShape(data, caseId) {
+      return data.keys().hasOnly([
+        'id',
+        'title',
+        'track',
+        'jurisdiction',
+        'sanitizedSummary',
+        'deadlines',
+        'mathFindings',
+        'groundedPlan',
+        'inferenceSummary',
+        'updatedAt',
+        'ownerUid'
+      ])
+      && data.id is string && data.id == caseId && data.id.size() > 0 && data.id.size() <= 128
+      && hasNoRawIdentifiers(data.title) && data.title.size() > 0 && data.title.size() <= 160
+      && data.track in ['benefits', 'housing', 'wages']
+      && hasNoRawIdentifiers(data.jurisdiction) && data.jurisdiction.size() > 0 && data.jurisdiction.size() <= 100
+      && hasNoRawIdentifiers(data.sanitizedSummary) && data.sanitizedSummary.size() <= 12000
+      && data.deadlines is list && data.deadlines.size() <= 50
+      && data.mathFindings is list && data.mathFindings.size() <= 50
+      && data.inferenceSummary is list && data.inferenceSummary.size() <= 50
+      && hasValidGroundedPlan(data.groundedPlan)
+      && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    // Strictly sanitized user cases (raw documents and PII TokenMaps NEVER stored in Firestore)
+    match /users/{uid}/cases/{caseId} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.ownerUid == uid
+        && hasValidSanitizedCaseShape(request.resource.data, caseId);
+      allow update: if isOwner(uid)
+        && resource.data.ownerUid == uid
+        && request.resource.data.ownerUid == uid
+        && hasValidSanitizedCaseShape(request.resource.data, caseId);
+    }
+
+    // Immutable Zero-PII Legal-Aid Intake Share Packets (get-only by unguessable 96-bit shareCode)
+    match /intakePackets/{shareCode} {
+      allow get: if shareCode.matches('^sd_[A-Za-z0-9]{16,48}$');
+      allow list: if false;
+      allow create: if isSignedIn()
+        && shareCode.matches('^sd_[A-Za-z0-9]{16,48}$')
+        && request.resource.data.shareCode == shareCode
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'shareCode',
+          'ownerUid',
+          'track',
+          'jurisdiction',
+          'sanitizedSummary',
+          'deadlines',
+          'mathFindings',
+          'actionChecklist',
+          'citations',
+          'createdAt'
+        ])
+        && request.resource.data.track in ['benefits', 'housing', 'wages']
+        && hasNoRawIdentifiers(request.resource.data.jurisdiction)
+        && request.resource.data.jurisdiction.size() > 0
+        && request.resource.data.jurisdiction.size() <= 100
+        && hasNoRawIdentifiers(request.resource.data.sanitizedSummary)
+        && request.resource.data.sanitizedSummary.size() <= 12000
+        && request.resource.data.deadlines is list && request.resource.data.deadlines.size() <= 50
+        && request.resource.data.mathFindings is list && request.resource.data.mathFindings.size() <= 50
+        && request.resource.data.actionChecklist is list && request.resource.data.actionChecklist.size() <= 50
+        && request.resource.data.citations is list && request.resource.data.citations.size() <= 50
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() > 0
+        && request.resource.data.createdAt.size() <= 64;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

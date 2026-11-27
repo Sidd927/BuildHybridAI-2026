@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Local environment & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+*.local
+
+# Firebase cache / logs
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# OS / Editor
+.DS_Store
+*.swp
+
+# Local tooling artifacts
+.playwright-mcp/
+.claude/
+*.tsbuildinfo
+*-debug.log

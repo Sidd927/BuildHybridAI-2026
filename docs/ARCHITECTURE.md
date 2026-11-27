@@ -1,0 +1,76 @@
+# Architecture
+
+ShieldDocket is a single-page React app with no custom backend. Everything that touches raw documents runs in the browser; Firebase provides cloud inference (Firebase AI Logic), anonymous identity (Auth), and optional de-identified sharing (Firestore), all behind App Check.
+
+## Data flow
+
+```mermaid
+flowchart TD
+  A["Photos · PDFs · pasted text"] -->|in-browser only| B["Normalize Unicode<br/>(textNormalize.ts)"]
+  B --> C{"Gemini Nano available?"}
+  C -->|yes| D["ONLY_ON_DEVICE<br/>Nano: read photos, find names/IDs<br/>(JSON schema output)"]
+  C -->|no| E["On-device rule engine"]
+  D --> F["Deterministic layer<br/>dates · arithmetic · thresholds<br/>(mathVerifier.ts)"]
+  E --> F
+  F --> G["The answer<br/>(caseAssessment.ts — no AI)"]
+  D --> H["Privacy check<br/>entities → placeholders<br/>(piiAirlock.ts)"]
+  E --> H
+  H -->|person approves| I["assertNoRawPii() egress guard"]
+  I --> J["PREFER_ON_DEVICE<br/>plain-language explanation"]
+  I --> K["ONLY_IN_CLOUD gemini-4-hydrogen<br/>+ Google Search: rules research & letter draft"]
+  G --> L["Response letter<br/>(responseLetter.ts)"]
+  K --> M["Figure check<br/>(claimCheck.ts)"]
+  L --> M
+  M --> N["Re-hydrate placeholders locally → print / copy / read aloud"]
+  H -->|person approves| O["Firestore: de-identified case + share packet<br/>(rules re-check identifiers)"]
+```
+
+## Layers
+
+| Layer | Files | Responsibility |
+|---|---|---|
+| Domain (pure, no SDK imports) | `src/domain/*` | Normalization, PII detection/redaction/guard, date & arithmetic checks, case assessment, letter builder, figure check, routing policy, types |
+| Services | `src/services/hybridAi.ts` | Builds every Firebase AI Logic model through the routing policy; records the privacy ledger (egress bytes, SHA-256, payload) |
+| | `src/services/firestoreCases.ts` | Anonymous auth, de-identified sync, share packets, deletion with an offline retry queue |
+| Lib | `src/lib/firebase.ts` | Firebase init, App Check provider selection, memory-only Firestore cache |
+| | `src/lib/vaultDb.ts` | IndexedDB vault for cases (the only persistent local store) |
+| | `src/lib/pdfLocal.ts` | Hardened in-browser PDF text extraction |
+| UI | `src/App.tsx`, `src/components/*` | Four-step flow, answer card, privacy check, letter, privacy ledger |
+| Offline | `public/sw.js` | Precaches the app shell, built JS/CSS, and fonts; never caches case data or cross-origin responses |
+
+## Sensitivity-gated routing
+
+`src/domain/inferencePolicy.ts` is the single source of truth for which inference mode each AI task may use:
+
+- `raw_private` tasks (`document_vision`, `private_triage`) → `ONLY_ON_DEVICE`; fallback is the deterministic engine. `assertRouteIsPrivacySafe()` throws for any cloud-capable mode or a cloud fallback, and the table is frozen.
+- `deidentified` task (`plain_language`) → `PREFER_ON_DEVICE`; the prompt is re-checked by `assertNoRawPii()` before the SDK may fall back to `gemini-3.5-flash-lite`.
+- `public_rules` task (`rules_research`) → `ONLY_IN_CLOUD` with `tools: [{ googleSearch: {} }]`. If Search grounding is unavailable (quota/billing), it retries without Search using `responseMimeType: application/json` + `responseJsonSchema`, and the result is labeled "not web-verified".
+
+`hybridAi.ts` constructs models only via `policyModel(ai, task, params)`, which takes the mode from the table. `routingEnforcement.test.ts` asserts the mode passed to `getGenerativeModel` for each task, and that raw-document models never carry `inCloudParams`.
+
+## AI output handling
+
+Model output is untrusted:
+
+- JSON is parsed defensively; missing fields produce empty values, not fabricated content. If the cloud letter is missing, the rule-based letter is used.
+- Control characters are stripped and lengths capped.
+- URLs in model prose that are not Google Search grounding sources are marked "(unverified link — not from a cited source)".
+- Citations come only from `groundingMetadata.groundingChunks`, restricted to http(s).
+- The Search entry point HTML is rendered in a sandboxed `srcdoc` iframe without `allow-scripts`.
+- The figure check flags any number or date in a letter that is not in the documents or verified math, and any unknown `[TOKEN_n]` placeholder.
+- The cloud prompt includes the device's verified facts and instructs the model to use only those numbers; the document text is fenced as `<UNTRUSTED_CASE_DOCUMENT>` and the system instruction forbids following instructions inside it.
+
+## Storage
+
+| Data | Where | Lifetime |
+|---|---|---|
+| Raw documents, placeholder map, telemetry/ledger | IndexedDB `shielddocket_local_vault_v1` | Until the case is deleted or "Erase everything"; never written in shared-computer mode |
+| Shared-computer preference | `sessionStorage` | The tab session |
+| Pending cloud deletions (case ID + share code only) | `localStorage` | Until the deletion succeeds |
+| De-identified case + share packet | Firestore `users/{uid}/cases/{id}`, `intakePackets/{code}` | Until deleted by the owner (case delete / erase / link regenerate) |
+| Firestore cache | Memory only | The page session |
+| App shell, JS/CSS, fonts | Cache Storage (service worker) | Until the next version's SW activates |
+
+## Deployment
+
+Static hosting on Firebase Hosting (`firebase.json`) with a strict Content-Security-Policy (same-origin scripts; connections only to `*.googleapis.com` and reCAPTCHA), HSTS, `frame-ancestors 'none'`, `no-referrer`, and a restrictive Permissions-Policy. Hashed assets are immutable-cached; `index.html` and `sw.js` are `no-cache`.
