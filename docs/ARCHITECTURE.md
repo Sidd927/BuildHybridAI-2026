@@ -63,10 +63,21 @@ flowchart TD
 `src/domain/inferencePolicy.ts` is the single source of truth for which inference mode each AI task may use:
 
 - `raw_private` tasks (`document_vision`, `private_triage`) → `ONLY_ON_DEVICE`; fallback is the deterministic engine. `assertRouteIsPrivacySafe()` throws for any cloud-capable mode or a cloud fallback, and the table is frozen.
-- `deidentified` task (`plain_language`) → `PREFER_ON_DEVICE`; the prompt is re-checked by `assertNoRawPii()` before the SDK may fall back to `gemini-3.5-flash-lite`.
+- `deidentified` task (`plain_language`) → `PREFER_ON_DEVICE`; the prompt is re-checked by `assertNoRawPii()` before the SDK may fall back to `gemini-3.5-flash-lite`. The UI knows in advance where it would run (`checkOnDeviceCapability()`): with Gemini Nano it runs immediately; without it, the person sees the exact byte count of the de-identified text and must approve before the cloud fallback is used.
 - `public_rules` task (`rules_research`) → `ONLY_IN_CLOUD` with `tools: [{ googleSearch: {} }]`. If Search grounding is unavailable (quota/billing), it retries without Search using `responseMimeType: application/json` + `responseJsonSchema`, and the result is labeled "not web-verified".
 
 `hybridAi.ts` constructs models only via `policyModel(ai, task, params)`, which takes the mode from the table. `routingEnforcement.test.ts` asserts the mode passed to `getGenerativeModel` for each task, and that raw-document models never carry `inCloudParams`.
+
+## The privacy ledger is the source of truth for the handoff
+
+Every model call and cloud write produces a `TelemetryEvent` with the requested mode, the actual source (`inferenceSource` from the SDK), and an egress record (bytes, SHA-256, exact payload). A call that was **attempted but got no answer** (App Check 401, timeout, quota) is recorded too, with `outcome: 'failed'` and its bytes — the request left the device even though it was refused. The handoff strip, the ledger totals, and the "Cloud Gemini" status are all computed from these events, never from configuration.
+
+## App Check
+
+- Local development: the debug provider. `npm run appcheck:dev-token -- --yes` registers a token and writes it to `.env.local` without printing it.
+- Hosted: reCAPTCHA v3 or Enterprise via `VITE_RECAPTCHA_V3_SITE_KEY` / `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`.
+- Token refresh is off, so a token is fetched only when a cloud step runs.
+- Env values are read with static `import.meta.env.VITE_*` properties; the debug token is read only in dev. `src/build/forbidDevSecrets.ts` fails a production build that contains the token or the env object.
 
 ## AI output handling
 
@@ -77,7 +88,7 @@ Model output is untrusted:
 - URLs in model prose that are not Google Search grounding sources are marked "(unverified link — not from a cited source)".
 - Citations come only from `groundingMetadata.groundingChunks`, restricted to http(s).
 - The Search entry point HTML is rendered in a sandboxed `srcdoc` iframe without `allow-scripts`.
-- The figure check flags any number or date in a letter that is not in the documents or verified math, and any unknown `[TOKEN_n]` placeholder.
+- The figure check flags any number or date in a letter that is not in the documents or verified math, any web link, phone number, or legal citation (CFR, U.S.C., state codes, `§`) that is not in the documents (links may also come from Google Search grounding sources), and any unknown `[TOKEN_n]` placeholder. It re-runs on the person's own edits.
 - The cloud prompt includes the device's verified facts and instructs the model to use only those numbers; the document text is fenced as `<UNTRUSTED_CASE_DOCUMENT>` and the system instruction forbids following instructions inside it.
 
 ## Storage

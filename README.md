@@ -28,17 +28,17 @@ ShieldDocket does not choose "on-device or cloud" per call site. Every AI task i
 |---|---|---|---|
 | Read document photos | Raw documents | `ONLY_ON_DEVICE` (Gemini Nano, multimodal) | Person types key lines — **never cloud** |
 | Find personal details & key facts | Raw documents | `ONLY_ON_DEVICE` (Gemini Nano, JSON schema) | On-device rule engine — **never cloud** |
-| Explain it in plain language | De-identified brief | `PREFER_ON_DEVICE` | Cloud `gemini-3.5-flash-lite`, after the egress guard |
+| Explain it in plain language | De-identified brief | `PREFER_ON_DEVICE` | Cloud `gemini-3.5-flash-lite` — **only after the person approves** (the button shows the byte count first), then the egress guard |
 | Research rules & draft next steps | De-identified brief + city/state | `ONLY_IN_CLOUD` (`gemini-4-hydrogen` + Google Search) | Rule-based letter on the device |
 
-**The handoff is visible in the app.** Under every answer, *Where your case was handled* shows each step, where it ran (on this device or in the cloud), the person's approval gate between them, and how many bytes left the device — built from the privacy ledger, not from a diagram.
+**The handoff is visible in the app.** Under every answer, *Where your case was handled* shows each step, where it ran (on this device or in the cloud), the person's approval gate between them, and how many bytes left the device — built from the privacy ledger, not from a diagram. A cloud request that was refused or timed out still counts as sent: the strip says "Tried · no answer · 2.6 KB sent", never "Nothing has left this device".
 
 Deterministic code — not AI — decides whether a threshold is met. AI explains, researches, and drafts; the device checks its work:
 
 - **The answer** ([`caseAssessment.ts`](src/domain/caseAssessment.ts)) is computed from exact arithmetic and dates found in the documents. It works offline and cannot hallucinate.
 - **It is never confident without evidence.** [`payExtraction.ts`](src/domain/payExtraction.ts) reads real pay-stub layouts (year-to-date columns, "hours @ rate", one-line PDF text, weekly/semimonthly stubs) by checking that rate × hours = amount, and records the exact line and a confidence for every figure. Duplicates are counted once, pay from the wrong month is set aside, a letter that merely mentions "gross pay" is not a pay stub, and anything uncertain — OCR repairs, year-to-date ambiguity, text that Gemini Nano read from a photo — becomes **"please confirm this number"**, quoting the line it came from. A parsing failure is reported as "we couldn't read this", never as "you're short".
 - **It never says what the person didn't say.** Statements a letter makes in the person's voice — "I paid $600 on November 12", "I asked in writing for a repair", "I worked 4 hours off the clock" — come only from the person's own words (first person, or their note), never from the landlord's or employer's text ([`personStatements.ts`](src/domain/personStatements.ts)). Deadlines are classified (response deadline, counted period, due date, hearing, consequence, or a date merely mentioned), so a later date on a pay stub can't hide a notice deadline that has passed, and days left are always counted from today.
-- **Figure check** ([`claimCheck.ts`](src/domain/claimCheck.ts)) extracts every amount, hour count, percentage, and date from any letter — including Gemini's draft — and flags anything not found in the person's own documents or verified math.
+- **Figure check** ([`claimCheck.ts`](src/domain/claimCheck.ts)) extracts every amount, hour count, percentage, date, web link, phone number, and legal citation from any letter — Gemini's draft or the person's own edits — and flags anything not found in their documents, the verified math, or (for links) the sources Google Search actually returned.
 - **Privacy ledger** (the right-hand panel) records each call's actual `inferenceSource`, the bytes that left the device, a SHA-256 of the exact payload, and the payload itself, so a reviewer can match it against DevTools.
 
 ## The privacy boundary
@@ -63,12 +63,12 @@ Full threat model and limits: [`docs/PRIVACY_AND_SECURITY.md`](docs/PRIVACY_AND_
 2. Press **Check my documents** — the answer appears in about 20 ms, computed on the device.
 3. Look at **Where your case was handled** (what ran on the device, what could go to the cloud), then **Privacy check** to see exactly what the cloud would receive.
 4. Optional: **Approve & research my rules with Gemini** (cloud), then open the **Privacy ledger** to inspect the payload.
-5. **Make my response packet** → print, copy, or listen. The figure check confirms every number.
+5. **Make my response packet** → print, copy, listen, or **Edit letter**. The figure check confirms every number, link, and citation — and re-checks your edits.
 6. Try the uncertainty handling: in Documents, press **Example: add Maria's Oct 1–15 pay stub (real PDF)** — PDF.js reads it on the device and the answer now covers the whole month. Or paste a stub with scanning errors (`Gross pay 48.5O $7O5.39`) and watch ShieldDocket ask you to confirm the number instead of guessing.
 
 On the landing page, **Try the privacy check** runs the real detection, redaction, and egress guard on anything you type — un-hide an SSN and watch the guard refuse to send.
 
-**On-device Gemini Nano** (optional): Chrome desktop 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then use **Download Gemini Nano** in the top bar. Without Nano, the private steps use the on-device rule engine and photos need their key lines typed — nothing falls back to the cloud.
+**On-device Gemini Nano** (optional): Chrome desktop 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then use **Turn on → Download Gemini Nano** in the top bar. Without Nano, the private steps use the on-device rule engine and photos need their key lines typed — nothing that sees raw documents falls back to the cloud, and the plain-language explanation asks before using cloud Gemini.
 
 ## Run locally
 
@@ -83,15 +83,16 @@ npm run dev
 Without Firebase config, everything on the device still works (documents, answer, privacy check, letter, offline). Cloud research and share links need:
 
 - A Firebase project with **Firebase AI Logic** (Gemini Developer API), **Anonymous Authentication**, and **Cloud Firestore**.
-- **App Check**: for localhost, set `VITE_APPCHECK_DEBUG_TOKEN` to a debug token registered in the Firebase console (or `true`, then register the token the SDK prints). For a hosted build, set `VITE_RECAPTCHA_V3_SITE_KEY` (free, no billing) or `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, and register the same provider in the console. Debug tokens are never used by production builds.
+- **App Check** (Firebase AI Logic enforces it): for localhost, run `npm run appcheck:dev-token -- --yes` — it registers a debug token with the Firebase CLI and writes it to `.env.local` without printing it (or set `VITE_APPCHECK_DEBUG_TOKEN=true` and register the token the SDK prints). For a hosted build, set `VITE_RECAPTCHA_V3_SITE_KEY` (free, no billing) or `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` and register the same provider in the console; don't add `localhost` to the reCAPTCHA key. Debug tokens are never used by, or included in, production builds — the build fails if one would be.
 - `firebase deploy --only firestore:rules` to apply the rules.
 
 ## Test & build
 
 ```bash
-npm test          # 154 Vitest tests incl. realistic/adversarial document corpora
+npm test          # 175 Vitest tests incl. realistic/adversarial document corpora
 npm run build     # strict TypeScript + production bundle
 npm run test:live # opt-in: live Firestore rules allow/deny checks with synthetic data + cleanup
+node scripts/verify-live-firebase.mjs --with-ai  # opt-in: also live Gemini calls (registers, then deletes, a temporary App Check token)
 ```
 
 What was verified, and how: [`docs/TESTING.md`](docs/TESTING.md).
@@ -105,7 +106,8 @@ Firebase JS SDK 13.4 (`firebase/ai` hybrid inference, App Check, Anonymous Auth,
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — data flow, routing, components
 - [`docs/PRIVACY_AND_SECURITY.md`](docs/PRIVACY_AND_SECURITY.md) — threat model, controls, known limits
 - [`docs/TESTING.md`](docs/TESTING.md) — test strategy and verification evidence
-- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) — 3-minute judge demo and video plan
+- [`docs/FINAL_DEMO_PLAN.md`](docs/FINAL_DEMO_PLAN.md) — the 3-minute demo, the honest backup demo, and the recording checklist ([`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) has the clipboard snippets and screenshot list)
+- [`docs/FINAL_COMPETITION_REQUIREMENTS.md`](docs/FINAL_COMPETITION_REQUIREMENTS.md) — every official requirement, with source and status
 - [`docs/STATUS.md`](docs/STATUS.md) — what's done, what's blocked, remaining human steps
 - [`docs/DECISIONS.md`](docs/DECISIONS.md), [`docs/EXECUTION_LOG.md`](docs/EXECUTION_LOG.md) — decision and work history
 

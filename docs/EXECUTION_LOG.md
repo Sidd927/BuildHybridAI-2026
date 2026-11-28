@@ -94,7 +94,7 @@
 
 ## 2026-11-28 (round 3) — Hostile audit of consequential claims, visible hybrid handoff, exemptions
 
-**Primary-source check:** Devpost update (Nov 28) — "make Firebase AI Logic and the on-device/cloud handoff easy to see"; submission needs a public repo with license, setup instructions and Firebase AI Logic in code, a ~3-minute public YouTube video, a text description; a working demo link is optional but preferred. CMS fact sheet (June 1, 2026) — nine exemption groups.
+**Primary-source check:** Devpost update (Nov 27) — "make Firebase AI Logic and the on-device/cloud handoff easy to see"; submission needs a public repo with license, setup instructions and Firebase AI Logic in code, a ~3-minute public YouTube video, a text description; a working demo link is optional but preferred. CMS fact sheet (June 1, 2026) — nine exemption groups.
 
 **Findings (each reproduced with a probe before fixing):**
 - Housing letter claimed "On November 1, 2026, I paid $1,450.00" from a landlord's "You have not paid $1,450.00 due on November 1"; claimed a written repair request from "Repairs … will be scheduled on December 1".
@@ -109,3 +109,22 @@
 **Built:** deadline kinds + source sentences + `withLiveCountdown`; `personStatements.ts`; OT-premium kind, cross-line column-order inference, work-hours-only counting; `exemptions.ts` + `ExemptionCheck`; `HandoffStrip`; `LivePrivacyCheck` on the landing page; `CloudStepError` with plain message + technical detail; mobile top-bar short labels; SW cache v5.
 
 **Verification:** 154 tests / 15 files; `tsc -b` clean; production build passing. Production build under the hosting emulator (real CSP): 0 external requests, 0 CSP violations, 0 console errors through landing → live check → Medicaid answer → exemption → letter → housing answer; axe 0 violations on 6 states (1440 + 375 px); offline reload → answer. Real cloud call from the dev server → App Check 401 → new plain-language message. Gemini Nano: in-app Chrome 156 reports `LanguageModel.availability() = "unavailable"` (fallback path exercised; live Nano still unverified).
+
+## 2026-11-28 (round 4) — Hybrid truthfulness, credential safety, judge readiness
+
+**Primary-source check (Devpost overview, rules §4/§6/§7, updates of Nov 26 and Nov 27):** deadline Mon Nov 30, 2:00 PM PT; equal-weight criteria scored 1–5; "Firebase AI Logic requires App Check; debug tokens are accepted in submissions"; no production API keys, live Google Cloud secrets, or PII in the repo or form; commits after the deadline not evaluated. Firebase docs: guided setup enforces App Check for AI Logic; don't add `localhost` to reCAPTCHA keys; `inferenceSource` is `on_device`/`in_cloud` in SDK 13.4. Written up in `docs/FINAL_COMPETITION_REQUIREMENTS.md`.
+
+**Findings (each reproduced before fixing):**
+- **Latent credential leak:** `readEnv()` used `import.meta.env[key]`, so `dist/` contained every `VITE_*` value including `VITE_APPCHECK_DEBUG_TOKEN`. Harmless while it was `true`; the documented next step would have shipped a registered token.
+- **App Check root cause confirmed (read-only):** `firebase appcheck:debugtokens:list` → no tokens; browser shows `exchangeDebugToken` 403 → `generateContent` 401.
+- **Ledger under-reporting:** a refused cloud request left "Nothing has left this device" on screen although the request was sent; a failed Search-grounded attempt before an ungrounded retry was not counted either.
+- **Silent cloud fallback:** "Explain it more simply" could send de-identified text to the cloud without an approval step.
+- **Status overclaims:** ledger "Cloud Gemini: reachable" based on configuration; strip said "Gemini + Google Search" even when grounding was unavailable; "Check the letter" shown as done before any letter existed; a failed simplify call marked the *research* node as failed.
+- **Letters:** the figure check ignored invented links, phone numbers, and legal citations; the letter couldn't be edited.
+- **Accessibility:** hovering the current step made its subtitle 2.18:1 (the hover rule outranked the current-step rule — round 3 had misattributed this to a transition).
+- **Docs:** STATUS told the user to add `localhost` to the reCAPTCHA key (Firebase warns against it); archive docs had absolute `file:///Users/…` links.
+- Benefits adversarial probe (duplicate stub with OCR noise, YTD columns, tips, split halves, wrong month, employer letter without a stub): no false eligibility.
+
+**Built:** static env reads + `src/build/forbidDevSecrets.ts` bundle guard; failed-attempt ledger entries (`outcome: 'failed'`, `CloudStepError.attempts`); approval prompt for the plain-language cloud fallback; ledger-derived strip states (separate cloud node for the explanation); evidence-based cloud status; link/phone/citation checks with grounding-host trust; editable letter with live re-check; App Check without background refresh; `npm run appcheck:dev-token` (registers a token and writes it to `.env.local` without printing it; dry run by default); SW cache v6; `FINAL_COMPETITION_REQUIREMENTS.md`, `FINAL_DEMO_PLAN.md`.
+
+**Verification:** 175 tests / 18 files; `tsc -b` clean; production build passing with the guard; fake-token build contains neither the value nor the env object. Dev build against the live project: real 401 recorded as "Tried · no answer · 2.6 KB sent". Production build under the hosting emulator (Playwright Chromium): SW v6 active with 22 files; 0 external requests, 0 CSP violations, 0 console errors; axe 0 violations on 10 states (incl. the approval prompt, letter editor, 375 px, hovered steps); offline reload → answer. The Claude in-app browser refuses SW registration (environment limit). Live cloud Gemini and live Nano: still not verified.

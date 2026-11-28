@@ -6,7 +6,7 @@
 **Selected Product:** **ShieldDocket** — *Privacy-First Civic, Tenant & Worker Rights Airlock*
 
 ## Verification Summary
-- [x] **Local Test Isolation & Adversarial Airlock (`50/50` across 8 Vitest files):** Isolated Vitest from `.env.local` via `envDir: './src/test'` + [setupEnv.ts](file:///Users/siddhant_patil/Projects/BuildHybridAI-2026/src/test/setupEnv.ts) unit network guard; expanded tests for Firebase config/App Check/emulator modes, shared `formatFirebaseCloudError`, Firestore payload scrubbing, and adversarial Airlock vectors.
+- [x] **Local Test Isolation & Adversarial Airlock (`50/50` across 8 Vitest files):** Isolated Vitest from `.env.local` via `envDir: './src/test'` + [setupEnv.ts](../../src/test/setupEnv.ts) unit network guard; expanded tests for Firebase config/App Check/emulator modes, shared `formatFirebaseCloudError`, Firestore payload scrubbing, and adversarial Airlock vectors.
 - [x] **Environment Aligned (`VITE_USE_FIREBASE_EMULATORS=false`) & `check:env` Upgraded:** Backed up `.env.local` to gitignored `.env.backup.local`, confirmed 6/6 keys `MATCH` `shielddocket-2026` SDK config, and upgraded `npm run check:env`.
 - [x] **Hardened `firestore.rules` Deployed & Verified Live (`shielddocket-2026` / `asia-south1`):** Closed `/intakePackets` update bypass, added nested `groundedPlan` & list/string bounds + dot/Unicode RE2 identifier guards, deployed `--only firestore:rules`, and verified allow/deny + cleanup live (`npm run test:live`).
 - [x] **Live Browser E2E, `Purge Vault` Remote Cleanup, Single-`<h1>` Fix & Offline PWA Reload:** Verified Chrome/Playwright E2E (`1440×900`, `1024×768`, `390×844` `0` overflow, `0` leaked PII), remote share-code create/load/purge-delete round-trip, and `dist/` offline SW reload (`4173`).
