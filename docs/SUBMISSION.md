@@ -8,6 +8,10 @@
 
 **Short description (≤ 200 chars):** A privacy-first paperwork assistant: reads Medicaid, eviction, and pay documents on your device, asks instead of guessing, and sends only approved, de-identified text to cloud AI.
 
+**Built with (Devpost tags):** firebase, firebase-ai-logic, gemini, gemini-nano, chrome-built-in-ai, app-check, firebase-authentication, cloud-firestore, firebase-hosting, react, typescript, vite, pdf.js, indexeddb, service-worker, vitest
+
+**Try it out links:** https://github.com/Sidd927/BuildHybridAI-2026 (add the Firebase Hosting URL if you deploy)
+
 **Cover / thumbnail:** `docs/screenshots/00-cover-3x2.png` (Devpost, 3:2) · `submission-assets/youtube-thumbnail-1280x720.png` (YouTube).
 
 **Screenshots** (`docs/screenshots/`, real app, made-up data; recommended gallery order: 07, 03, 02, 04, 05, 06): `01-landing`, `02-live-privacy-check-guard-blocked`, `03-answer-first-evidence-linked`, `04-handoff-and-cloud-approval`, `05-privacy-check-what-cloud-sees`, `06-letter-figure-check`, `07-ask-dont-guess-confirm`, `08-mobile-answer`.
