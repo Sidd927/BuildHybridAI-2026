@@ -3,8 +3,8 @@
 **Name:** ShieldDocket
 **Tagline:** Answer the notice. Keep your identity.
 **Platform:** Web (Chrome) — Gemini Nano via Firebase AI Logic hybrid inference
-**Repository:** https://github.com/Sidd927/BuildHybridAI-2026 _(public; push pending)_ · **License:** Apache-2.0
-**Live demo:** _(https://shielddocket-2026.web.app once deployed)_ · **Video:** _(YouTube URL — upload `submission-assets/ShieldDocket_demo_v2.mp4`, 2:44, with `ShieldDocket_demo_v2.en.srt` as English captions; script in `docs/VIDEO_NARRATION_SCRIPT.md`)_
+**Repository:** https://github.com/Sidd927/BuildHybridAI-2026 · **License:** Apache-2.0
+**Live demo:** https://shielddocket-2026.web.app (Firebase Hosting, deployed Nov 28, 2026) · **Video:** _(YouTube URL — upload `submission-assets/ShieldDocket_demo_v2.mp4`, 2:44, with `ShieldDocket_demo_v2.en.srt` as English captions; script in `docs/VIDEO_NARRATION_SCRIPT.md`)_
 
 **Short description (≤ 200 chars):** A privacy-first paperwork assistant: reads Medicaid, eviction, and pay documents on your device, asks instead of guessing, and sends only approved, de-identified text to cloud AI.
 

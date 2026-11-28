@@ -57,7 +57,7 @@ Full threat model and limits: [`docs/PRIVACY_AND_SECURITY.md`](docs/PRIVACY_AND_
 
 ## Try it
 
-**Hosted:** see the Devpost submission for the live URL. No sign-up. The three examples use made-up people and numbers.
+**Live:** https://shielddocket-2026.web.app — no sign-up. (Cloud steps on the hosted site are refused by App Check until a reCAPTCHA key is registered; everything on the device works.) The three examples use made-up people and numbers.
 
 1. Open the workspace — the Medicaid example loads automatically.
 2. Press **Check my documents** — the answer appears in about 20 ms, computed on the device.
