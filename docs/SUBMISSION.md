@@ -8,7 +8,9 @@
 
 **Short description (≤ 200 chars):** A privacy-first paperwork assistant: reads Medicaid, eviction, and pay documents on your device, asks instead of guessing, and sends only approved, de-identified text to cloud AI.
 
-**Screenshots** (`docs/screenshots/`, real app, made-up data): `01-landing`, `02-live-privacy-check-guard-blocked`, `03-answer-first-evidence-linked`, `04-handoff-and-cloud-approval`, `05-privacy-check-what-cloud-sees`, `06-letter-figure-check`, `07-ask-dont-guess-confirm`, `08-mobile-answer`.
+**Cover / thumbnail:** `docs/screenshots/00-cover-3x2.png` (Devpost, 3:2) · `submission-assets/youtube-thumbnail-1280x720.png` (YouTube).
+
+**Screenshots** (`docs/screenshots/`, real app, made-up data; recommended gallery order: 07, 03, 02, 04, 05, 06): `01-landing`, `02-live-privacy-check-guard-blocked`, `03-answer-first-evidence-linked`, `04-handoff-and-cloud-approval`, `05-privacy-check-what-cloud-sees`, `06-letter-figure-check`, `07-ask-dont-guess-confirm`, `08-mobile-answer`.
 
 **What the video shows, honestly:** everything is the real app (production build) with made-up data. It was recorded in Chrome without Gemini Nano, so on-device steps use the built-in rule engine, and cloud steps are shown up to the approval gate — the video does not claim a live Nano or cloud Gemini response.
 
@@ -58,6 +60,12 @@ Stack: React 19, TypeScript, Vite, PDF.js (in-browser, hardened), self-hosted fo
 - Uncertain figures are never silently trusted: every number links to its source line, and the person confirms anything the device couldn't verify.
 - A letter a person could actually mail, with every figure traced to their documents.
 - Routing that is enforced and tested, not just described.
+
+## Verification status (honest)
+
+- **Verified in the real app:** on-device answers with zero network requests, real PDF reading, confirm-before-concluding, the privacy check and egress guard, the approval gate, the privacy ledger (including refused requests), letter checks, offline use, erase — plus 175 automated tests, a CSP-checked production build, and accessibility checks.
+- **Verified live against Firebase:** Anonymous Auth and Firestore writes, reads, and security-rule denials, with cleanup.
+- **Not yet verified live:** on-device Gemini Nano inference (no supported hardware during testing; the rule-engine fallback was exercised) and cloud Gemini / Google Search grounding responses (calls reached Firebase AI Logic and were refused by App Check because no debug token was registered). The Firebase AI Logic hybrid code paths are implemented and unit-tested with mocks.
 
 ## What we learned
 
