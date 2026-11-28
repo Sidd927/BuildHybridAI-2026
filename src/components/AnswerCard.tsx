@@ -12,14 +12,26 @@ import {
   X,
   HelpCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CaseAssessment, ConfirmationState } from '../domain/types';
 import { SPEECH_UNAVAILABLE_MESSAGE, speakOnDevice } from '../lib/speech';
+
+/** Where the plain-language explanation would run: Gemini Nano here, cloud Gemini (after approval), or neither. */
+export interface ExplainRoute {
+  where: 'device' | 'cloud' | 'unavailable';
+  /** Bytes of de-identified text that would leave the device if the cloud answers. */
+  bytes: number;
+}
+
+function formatKb(bytes: number): string {
+  return bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(1)} KB`;
+}
 
 interface AnswerCardProps {
   assessment: CaseAssessment;
   engineLabel: string;
   simplified: { text: string; source: 'on_device' | 'in_cloud' | 'unavailable' } | null;
+  explainRoute?: ExplainRoute | null;
   busySimplify: boolean;
   confirmedCount: number;
   onSimplify: () => void;
@@ -43,6 +55,7 @@ export function AnswerCard({
   assessment,
   engineLabel,
   simplified,
+  explainRoute = null,
   busySimplify,
   confirmedCount,
   onSimplify,
@@ -50,6 +63,25 @@ export function AnswerCard({
   onResetConfirmations,
 }: AnswerCardProps) {
   const [speechNote, setSpeechNote] = useState<string | null>(null);
+  // The plain-language step prefers Gemini Nano; when only the cloud can answer, the person approves first
+  const [confirmCloudExplain, setConfirmCloudExplain] = useState(false);
+  const sendRef = useRef<HTMLButtonElement>(null);
+  const explainBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmCloudExplain) sendRef.current?.focus();
+  }, [confirmCloudExplain]);
+  const explainWhere = explainRoute?.where ?? 'device';
+  function handleExplain() {
+    if (explainWhere === 'cloud') {
+      setConfirmCloudExplain(true);
+      return;
+    }
+    onSimplify();
+  }
+  function closeCloudConfirm() {
+    setConfirmCloudExplain(false);
+    explainBtnRef.current?.focus();
+  }
   const meta = STATUS_META[assessment.status];
   const Icon = meta.icon;
   const spoken = `${assessment.headline} ${assessment.summary} Next steps: ${assessment.nextSteps.join(' ')}`;
@@ -187,10 +219,48 @@ export function AnswerCard({
         </div>
       )}
 
+      {confirmCloudExplain && explainWhere === 'cloud' && (
+        <div className="explain-confirm" role="group" aria-labelledby="explain-confirm-title">
+          <p id="explain-confirm-title" className="explain-confirm-title">
+            <Cloud size={14} aria-hidden="true" /> Send to cloud Gemini for a simpler explanation?
+          </p>
+          <p className="explain-confirm-body">
+            Gemini Nano isn’t available in this browser, so the explanation would come from Gemini in the cloud. It would
+            receive your documents’ text with personal details already replaced by placeholders ({formatKb(explainRoute?.bytes ?? 0)}) —
+            the same text shown in <strong>Privacy check</strong> below. Your answer above is complete without it.
+          </p>
+          <div className="explain-confirm-actions">
+            <button
+              ref={sendRef}
+              type="button"
+              className="btn btn-sm btn-primary-cloud"
+              onClick={() => {
+                setConfirmCloudExplain(false);
+                onSimplify();
+              }}
+            >
+              <Cloud size={14} aria-hidden="true" /> Send de-identified text
+            </button>
+            <button type="button" className="btn btn-sm" onClick={closeCloudConfirm}>
+              Keep it on this device
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="answer-actions">
-        <button type="button" className="btn btn-sm" onClick={onSimplify} disabled={busySimplify}>
+        <button
+          ref={explainBtnRef}
+          type="button"
+          className="btn btn-sm"
+          onClick={handleExplain}
+          disabled={busySimplify}
+          aria-expanded={explainWhere === 'cloud' ? confirmCloudExplain : undefined}
+        >
           <Sparkles size={14} aria-hidden="true" />
           {busySimplify ? 'Explaining…' : 'Explain it more simply'}
+          {!busySimplify && explainWhere === 'device' && <span className="btn-where"> · on this device</span>}
+          {!busySimplify && explainWhere === 'cloud' && <span className="btn-where"> · asks first (cloud)</span>}
         </button>
         <button
           type="button"

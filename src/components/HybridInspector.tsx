@@ -26,9 +26,16 @@ function formatBytes(n: number): string {
 
 function destinationMeta(ev: TelemetryEvent): { label: string; className: string; Icon: typeof Cloud } {
   const dest = ev.egress?.destination ?? (ev.actualSource === 'in_cloud' ? 'firebase_ai_cloud' : 'none');
-  if (dest === 'firebase_ai_cloud') return { label: 'Sent to Gemini (cloud)', className: 'obsidian-cloud', Icon: Cloud };
+  const failed = ev.outcome === 'failed';
+  if (dest === 'firebase_ai_cloud')
+    return failed
+      ? { label: 'Sent to Gemini · no answer', className: 'warning', Icon: Cloud }
+      : { label: 'Sent to Gemini (cloud)', className: 'obsidian-cloud', Icon: Cloud };
   if (dest === 'cloud_firestore') return { label: 'Saved to Firestore', className: 'obsidian-cloud', Icon: Database };
-  if (ev.actualSource === 'on_device') return { label: 'On-device · Gemini Nano', className: 'obsidian-local', Icon: Cpu };
+  if (ev.actualSource === 'on_device')
+    return failed
+      ? { label: 'On-device · Gemini Nano · failed', className: 'warning', Icon: Cpu }
+      : { label: 'On-device · Gemini Nano', className: 'obsidian-local', Icon: Cpu };
   return { label: 'On-device · rule engine', className: 'obsidian-local', Icon: Shield };
 }
 
@@ -41,6 +48,18 @@ export function HybridInspector({
   piiHiddenCount,
 }: HybridInspectorProps) {
   const cloudBytes = events.reduce((n, e) => n + (e.egress?.destination !== 'none' ? e.egress?.bytes ?? 0 : 0), 0);
+  // Cloud status is what happened on the last request, not what is configured
+  const lastCloudAi = events.find((e) => e.egress?.destination === 'firebase_ai_cloud');
+  const cloudStatus = !firebaseConfigured
+    ? 'not configured'
+    : !online
+      ? 'offline'
+      : !lastCloudAi
+        ? 'set up · not used for this case'
+        : lastCloudAi.outcome === 'failed'
+          ? 'last request got no answer'
+          : 'answered the last request';
+  const cloudDotOn = firebaseConfigured && online && lastCloudAi?.outcome !== 'failed';
 
   return (
     <aside id="hybrid-inspector-aside" className="inspector-pane" aria-label="Privacy ledger and AI routing">
@@ -96,18 +115,17 @@ export function HybridInspector({
             {localAiReady ? 'ready on this device' : 'not available in this browser'}
           </div>
           <div>
-            <span className={`dot ${firebaseConfigured && online ? 'on' : 'off'}`} aria-hidden="true" /> Cloud Gemini:{' '}
-            {!firebaseConfigured ? 'not configured' : online ? 'reachable' : 'offline'}
+            <span className={`dot ${cloudDotOn ? 'on' : 'off'}`} aria-hidden="true" /> Cloud Gemini: {cloudStatus}
           </div>
           <div>
             <span className={`dot ${appCheckMode !== 'unconfigured' ? 'on' : 'off'}`} aria-hidden="true" /> App Check:{' '}
             {appCheckMode === 'debug-token'
-              ? 'debug provider'
+              ? 'debug provider (local dev)'
               : appCheckMode === 'recaptcha-enterprise'
                 ? 'reCAPTCHA Enterprise'
                 : appCheckMode === 'recaptcha-v3'
                   ? 'reCAPTCHA v3'
-                  : 'off'}
+                  : 'not set up'}
           </div>
         </div>
 
@@ -137,7 +155,9 @@ export function HybridInspector({
                     <br />
                     Model: {ev.model}
                     <br />
-                    Sent: {sent ? formatBytes(ev.egress!.bytes) : '0 B'} · Hidden details: {ev.piiItemsWithheld}
+                    Sent: {sent ? formatBytes(ev.egress!.bytes) : '0 B'}
+                    {sent && ev.outcome === 'failed' ? ' (refused or unanswered — still counted)' : ''} · Hidden details:{' '}
+                    {ev.piiItemsWithheld}
                     {ev.egress?.sha256 && (
                       <>
                         <br />

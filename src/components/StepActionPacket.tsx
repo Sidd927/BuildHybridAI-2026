@@ -12,12 +12,14 @@ import {
   AlertTriangle,
   Cloud,
   Cpu,
+  PencilLine,
+  Undo2,
 } from 'lucide-react';
 import { rehydrateText } from '../domain/piiAirlock';
 import { buildResponseLetter } from '../domain/responseLetter';
 import { checkLetterFigures } from '../domain/claimCheck';
 import { SPEECH_UNAVAILABLE_MESSAGE, speakOnDevice } from '../lib/speech';
-import type { CaseAssessment, CaseRecord } from '../domain/types';
+import type { CaseAssessment, CaseRecord, LetterFigure } from '../domain/types';
 
 interface StepActionPacketProps {
   activeCase: CaseRecord;
@@ -29,6 +31,13 @@ interface StepActionPacketProps {
   syncing: boolean;
   syncError: string | null;
 }
+
+/** How unverifiable references are labeled in the figure check. */
+const KIND_NOTE: Partial<Record<LetterFigure['kind'], string>> = {
+  link: '(web link)',
+  phone: '(phone number)',
+  citation: '(legal citation — check it with legal aid)',
+};
 
 type LetterSource = 'verified' | 'gemini';
 
@@ -51,6 +60,8 @@ export function StepActionPacket({
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [shareCopied, setShareCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [speechNote, setSpeechNote] = useState<string | null>(null);
+  // The person's own edits: kept only in this tab (never saved or sent), and re-checked like any letter
+  const [editedLetter, setEditedLetter] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const shareTimerRef = useRef<number | null>(null);
 
@@ -79,13 +90,25 @@ export function StepActionPacket({
     [documents, activeCase.triage, assessment]
   );
   const knownPlaceholders = useMemo(() => Object.keys(activeCase.tokenVault ?? {}), [activeCase.tokenVault]);
+  // Links in Gemini's draft count as checked only if Google Search grounding actually returned that site
+  const trustedHosts = useMemo(
+    () =>
+      (activeCase.grounded?.citations ?? []).flatMap((c) => {
+        try {
+          return [new URL(c.url).hostname];
+        } catch {
+          return [];
+        }
+      }),
+    [activeCase.grounded]
+  );
 
   const geminiCheck = useMemo(
     () =>
       geminiLetter
-        ? checkLetterFigures(geminiLetter, evidence, { knownPlaceholders, trustedDates: [todayIso()] })
+        ? checkLetterFigures(geminiLetter, evidence, { knownPlaceholders, trustedDates: [todayIso()], trustedHosts })
         : null,
-    [geminiLetter, evidence, knownPlaceholders]
+    [geminiLetter, evidence, knownPlaceholders, trustedHosts]
   );
   const geminiClean = Boolean(
     geminiCheck && geminiCheck.figures.every((f) => f.verified) && geminiCheck.unknownPlaceholders.length === 0
@@ -99,15 +122,18 @@ export function StepActionPacket({
   const template = source === 'gemini' && geminiLetter ? geminiLetter : verifiedLetter;
   const check = useMemo(
     () =>
-      source === 'gemini' && geminiCheck
-        ? geminiCheck
-        : checkLetterFigures(verifiedLetter, evidence, { knownPlaceholders, trustedDates: [todayIso()] }),
-    [source, geminiCheck, verifiedLetter, evidence, knownPlaceholders]
+      editedLetter !== null
+        ? checkLetterFigures(editedLetter, evidence, { knownPlaceholders, trustedDates: [todayIso()], trustedHosts })
+        : source === 'gemini' && geminiCheck
+          ? geminiCheck
+          : checkLetterFigures(verifiedLetter, evidence, { knownPlaceholders, trustedDates: [todayIso()] }),
+    [editedLetter, source, geminiCheck, verifiedLetter, evidence, knownPlaceholders, trustedHosts]
   );
 
   // SSNs and bank numbers are never written back into correspondence, even locally
   const personalLetter = rehydrateText(template, activeCase.tokenVault, { blockPrefixes: ['SSN', 'BANK'] });
-  const displayedLetter = showPersonal ? personalLetter : template;
+  const generatedLetter = showPersonal ? personalLetter : template;
+  const displayedLetter = editedLetter ?? generatedLetter;
   const unverified = check.figures.filter((f) => !f.verified);
 
   async function writeTextSafely(
@@ -172,10 +198,10 @@ export function StepActionPacket({
         )}
         {geminiLetter && (
           <div className="segmented no-print" role="radiogroup" aria-label="Letter version">
-            <button type="button" role="radio" aria-checked={source === 'verified'} onClick={() => setSource('verified')}>
+            <button type="button" role="radio" aria-checked={source === 'verified'} disabled={editedLetter !== null} onClick={() => setSource('verified')}>
               <Cpu size={14} aria-hidden="true" /> Rule-based letter (on-device)
             </button>
-            <button type="button" role="radio" aria-checked={source === 'gemini'} onClick={() => setSource('gemini')}>
+            <button type="button" role="radio" aria-checked={source === 'gemini'} disabled={editedLetter !== null} onClick={() => setSource('gemini')}>
               <Cloud size={14} aria-hidden="true" /> Gemini draft (from de-identified brief)
             </button>
           </div>
@@ -186,8 +212,8 @@ export function StepActionPacket({
             <>
               <BadgeCheck size={18} aria-hidden="true" />
               <div>
-                <strong>Figure check passed:</strong> all {check.figures.length} amounts, hours, and dates in this letter
-                match your documents or the verified math.
+                <strong>Figure check passed:</strong> all {check.figures.length} amounts, hours, dates, and references in
+                this letter match your documents{source === 'gemini' && trustedHosts.length > 0 ? ', the web sources Google Search returned,' : ''} or the verified math.
               </div>
             </>
           ) : (
@@ -197,14 +223,14 @@ export function StepActionPacket({
                 <strong>Check before sending:</strong>{' '}
                 {unverified.length > 0 && (
                   <>
-                    {unverified.length} figure{unverified.length === 1 ? '' : 's'} not found in your documents (
-                    {unverified.map((f) => f.text).join(', ')}).{' '}
+                    {unverified.length} item{unverified.length === 1 ? '' : 's'} not found in your documents (
+                    {unverified.map((f) => (KIND_NOTE[f.kind] ? `${f.text} ${KIND_NOTE[f.kind]}` : f.text)).join(', ')}).{' '}
                   </>
                 )}
                 {check.unknownPlaceholders.length > 0 && (
                   <>Unknown placeholder{check.unknownPlaceholders.length === 1 ? '' : 's'}: {check.unknownPlaceholders.join(', ')}. </>
                 )}
-                {source === 'gemini' && 'The rule-based letter only uses verified figures.'}
+                {source === 'gemini' && 'The rule-based letter only uses verified figures and adds no links or legal citations.'}
               </div>
             </>
           )}
@@ -223,10 +249,27 @@ export function StepActionPacket({
             <Volume2 size={14} aria-hidden="true" />
             Read aloud
           </button>
-          <button type="button" className="btn btn-sm" aria-pressed={!showPersonal} onClick={() => setShowPersonal((v) => !v)}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-pressed={!showPersonal}
+            disabled={editedLetter !== null}
+            onClick={() => setShowPersonal((v) => !v)}
+          >
             <Eye size={14} aria-hidden="true" />
             {showPersonal ? 'Show placeholder version' : 'Show my details'}
           </button>
+          {editedLetter === null ? (
+            <button type="button" className="btn btn-sm" onClick={() => setEditedLetter(generatedLetter)}>
+              <PencilLine size={14} aria-hidden="true" />
+              Edit letter
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={() => setEditedLetter(null)}>
+              <Undo2 size={14} aria-hidden="true" />
+              Discard my edits
+            </button>
+          )}
           <span className="visually-hidden" role="status">
             {copyStatus === 'copied'
               ? 'Letter copied to clipboard.'
@@ -244,7 +287,25 @@ export function StepActionPacket({
           </p>
         )}
 
-        <div className="folio-sheet-frame">
+        {editedLetter !== null && (
+          <div className="no-print field letter-editor">
+            <label htmlFor="letter-editor">
+              Your letter — edit anything. The check above re-runs as you type.
+            </label>
+            <textarea
+              id="letter-editor"
+              className="letter-editor-input"
+              value={editedLetter}
+              onChange={(e) => setEditedLetter(e.target.value)}
+              rows={18}
+              spellCheck
+            />
+            <p className="field-hint" style={{ margin: 0 }}>
+              Edits stay in this browser tab only — they aren’t saved or sent anywhere. Print or copy when you’re done.
+            </p>
+          </div>
+        )}
+        <div className={`folio-sheet-frame${editedLetter !== null ? ' print-only' : ''}`}>
           <div className="print-letter-sheet">{displayedLetter}</div>
         </div>
         <p className="field-hint no-print" style={{ marginTop: '0.75rem' }}>

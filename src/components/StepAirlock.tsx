@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ShieldCheck, Calculator, Cloud, Plus, Lock, ArrowRight, ShieldAlert, Clock } from 'lucide-react';
 import type { CaseAssessment, CaseRecord, ConfirmationState, PiiEntity } from '../domain/types';
-import { AnswerCard } from './AnswerCard';
+import { AnswerCard, type ExplainRoute } from './AnswerCard';
 import { ExemptionCheck } from './ExemptionCheck';
 import { HandoffStrip } from './HandoffStrip';
 import { noticeExemptionLine } from '../domain/exemptions';
@@ -17,6 +17,8 @@ interface StepAirlockProps {
   busyCloud: boolean;
   busySimplify: boolean;
   simplified: { text: string; source: 'on_device' | 'in_cloud' | 'unavailable' } | null;
+  /** Where "Explain it more simply" would run, and how many bytes would leave if it's the cloud. */
+  explainRoute?: ExplainRoute | null;
   cloudError: string | null;
   /** Technical detail for whoever runs the app (raw error, setup fix). */
   cloudErrorDetail?: string | null;
@@ -77,6 +79,7 @@ export function StepAirlock({
   busyCloud,
   busySimplify,
   simplified,
+  explainRoute,
   cloudError,
   cloudErrorDetail,
   onToggleEntity,
@@ -151,6 +154,7 @@ export function StepAirlock({
         assessment={assessment}
         engineLabel={engineLabel}
         simplified={simplified}
+        explainRoute={explainRoute ?? null}
         busySimplify={busySimplify}
         confirmedCount={Object.keys(activeCase.confirmations ?? {}).length}
         onSimplify={onSimplifyPlainLanguage}
@@ -162,7 +166,6 @@ export function StepAirlock({
       {assessment.status !== 'likely_meets' && exemptionPanel}
       <HandoffStrip
         activeCase={activeCase}
-        cloudFailed={Boolean(cloudError)}
         busyCloud={busyCloud}
         online={online}
         onOpenLedger={onOpenLedger}

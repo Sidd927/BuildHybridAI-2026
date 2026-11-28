@@ -401,7 +401,8 @@
     color: var(--obsidian-muted);
   }
 
-  .step-btn:hover:not([aria-disabled='true']) {
+  /* Not the current step: its dark background must stay, or its light subtitle drops to 2.2:1 contrast */
+  .step-btn:hover:not([aria-disabled='true']):not([aria-current='step']) {
     background: var(--bg-well);
     color: var(--ink-primary);
   }
@@ -854,6 +855,24 @@
   .field textarea:focus,
   .inline-input:focus {
     border-color: var(--local-ink);
+  }
+
+  .letter-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-block-end: 0.75rem;
+  }
+
+  .field textarea.letter-editor-input {
+    min-block-size: 22rem;
+    line-height: 1.55;
+    resize: vertical;
+  }
+
+  /* Shown only when printing (e.g. the edited letter replaces the sheet on screen) */
+  .print-only {
+    display: none;
   }
 
   .field-hint {

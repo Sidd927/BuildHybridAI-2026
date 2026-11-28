@@ -115,6 +115,18 @@ describe('Phase L Full Local Walkthrough Across All 3 Sample Scenarios', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Print \/ save as PDF/i }));
     expect(window.print).toHaveBeenCalled();
+
+    // The person can edit the letter; the check re-runs on their words and catches an unverifiable reference
+    fireEvent.click(screen.getByRole('button', { name: /Edit letter/i }));
+    const editor = screen.getByLabelText(/Your letter — edit anything/i) as HTMLTextAreaElement;
+    expect(editor.value).toContain('Maria L. Alvarez');
+    fireEvent.change(editor, { target: { value: `${editor.value}\nPlease call me back at 1-800-555-0123 under 42 C.F.R. § 435.916.` } });
+    const warn = document.querySelector('.figure-check.warn')!;
+    expect(warn.textContent).toMatch(/1-800-555-0123 \(phone number\)/);
+    expect(warn.textContent).toMatch(/legal citation/);
+    expect(document.querySelector('.print-letter-sheet')!.textContent).toContain('1-800-555-0123');
+    fireEvent.click(screen.getByRole('button', { name: /Discard my edits/i }));
+    expect(document.querySelector('.figure-check.ok')).toBeTruthy();
   });
 
   it('completes Sample 2 (3-Day Housing Notice & Lease Fee) with zero PII leaks and late-fee discrepancy', async () => {

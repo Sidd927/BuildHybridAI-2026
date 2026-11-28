@@ -18,7 +18,7 @@ import {
 import { applyAirlockRedactions, mergePiiEntities, scrubTextForOutbound } from './domain/piiAirlock';
 import { assessCase } from './domain/caseAssessment';
 import { withLiveCountdown } from './domain/mathVerifier';
-import { errorDetail } from './lib/cloudErrors';
+import { attemptsOf, errorDetail } from './lib/cloudErrors';
 import type {
   CaseRecord,
   CaseTrack,
@@ -35,6 +35,7 @@ import {
 } from './lib/vaultDb';
 import { getFirebaseServices } from './lib/firebase';
 import {
+  buildPlainLanguagePrompt,
   checkOnDeviceCapability,
   runCloudGroundedSynthesis,
   runLocalAirlockTriage,
@@ -189,6 +190,20 @@ export function App() {
       confirmations: activeCase.confirmations,
     });
   }, [activeCase?.track, activeCase?.triage, activeCase?.documents, activeCase?.confirmations, todayKey]);
+
+  // Where "Explain it more simply" would run, and how much would leave the device if it's the cloud
+  const explainRoute = useMemo(() => {
+    const triage = activeCase?.triage;
+    if (!triage) return null;
+    const prompt = buildPlainLanguagePrompt(triage.sanitizedDocuments.map((d) => d.sanitizedText).join('\n\n'));
+    const where: 'device' | 'cloud' | 'unavailable' =
+      capability.textAvailability === 'available'
+        ? 'device'
+        : firebase.configured && online
+          ? 'cloud'
+          : 'unavailable';
+    return { where, bytes: new TextEncoder().encode(prompt).length };
+  }, [activeCase?.triage, capability.textAvailability, firebase.configured, online]);
 
   const saveToDisk = useCallback((record: CaseRecord) => {
     if (publicPcModeRef.current) return;
@@ -702,10 +717,18 @@ export function App() {
         telemetry: [telemetry, ...cur.telemetry],
       }));
     } catch (err) {
+      recordFailedAttempts(targetId, err);
       setCloudError(err);
     } finally {
       setBusySimplify(false);
     }
+  }
+
+  /** A refused or timed-out cloud request still left the device; the ledger must show it. */
+  function recordFailedAttempts(targetId: string, err: unknown) {
+    const attempts = attemptsOf(err);
+    if (attempts.length === 0) return;
+    persistCaseById(targetId, (cur) => ({ ...cur, telemetry: [...attempts, ...cur.telemetry] }));
   }
 
   async function handleRunCloudSynthesis() {
@@ -726,7 +749,7 @@ export function App() {
         documents: targetCase.documents,
         confirmations: targetCase.confirmations,
       });
-      const { synthesis, telemetry } = await runCloudGroundedSynthesis({
+      const { synthesis, telemetry, failedAttempts } = await runCloudGroundedSynthesis({
         sanitizedDocuments: triageSnapshot.sanitizedDocuments,
         deadlines: withLiveCountdown(triageSnapshot.deadlines),
         mathFindings: triageSnapshot.mathFindings,
@@ -744,13 +767,14 @@ export function App() {
         ...cur,
         grounded: synthesis,
         queuedForCloudSync: false,
-        telemetry: [telemetry, ...cur.telemetry],
+        telemetry: [telemetry, ...failedAttempts, ...cur.telemetry],
       }));
       if (activeCaseIdRef.current === targetId) {
         setStep('grounded');
       }
       setLiveStatusMsg('Rules research is ready.');
     } catch (err) {
+      recordFailedAttempts(targetId, err);
       setCloudError(err);
     } finally {
       setBusyCloud(false);
@@ -804,12 +828,12 @@ export function App() {
       }));
       setLiveStatusMsg('Share link created. It contains only de-identified information.');
     } catch (err) {
-      if (syncedAt) {
-        persistCaseById(targetId, (cur) => ({
-          ...cur,
-          syncedToFirestoreAt: syncedAt,
-        }));
-      }
+      // Writes that were attempted still go in the ledger (a refused write may have reached the server)
+      persistCaseById(targetId, (cur) => ({
+        ...cur,
+        ...(syncedAt ? { syncedToFirestoreAt: syncedAt } : {}),
+        telemetry: [...ledger.reverse(), ...cur.telemetry],
+      }));
       setSyncError(err instanceof Error ? err.message : String(err));
     } finally {
       setSyncingFirestore(false);
@@ -1112,6 +1136,7 @@ export function App() {
                 busyCloud={busyCloud}
                 busySimplify={busySimplify}
                 simplified={simplifiedPlainText}
+                explainRoute={explainRoute}
                 cloudError={cloudError}
                 cloudErrorDetail={cloudErrorDetail}
                 onToggleEntity={handleToggleEntity}

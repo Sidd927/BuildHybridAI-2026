@@ -125,7 +125,8 @@ export interface CaseAssessment {
 
 export interface LetterFigure {
   text: string;
-  kind: 'money' | 'hours' | 'percent' | 'date';
+  /** Figures, plus references an AI could invent: web links, phone numbers, and legal citations. */
+  kind: 'money' | 'hours' | 'percent' | 'date' | 'link' | 'phone' | 'citation';
   normalized: string;
   verified: boolean;
 }
@@ -203,6 +204,11 @@ export interface TelemetryEvent {
   approxTokens: number;
   piiItemsWithheld: number;
   note?: string;
+  /**
+   * 'failed' = the call was attempted but no answer came back (security check, timeout, quota, network).
+   * A failed cloud attempt still records its egress: the request was sent even though it was refused.
+   */
+  outcome?: 'ok' | 'failed';
   /** Privacy ledger: exactly what (if anything) left the device for this call. */
   egress?: EgressRecord;
 }

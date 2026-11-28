@@ -1,10 +1,8 @@
-import { Cpu, EyeOff, Calculator, UserCheck, Cloud, FileCheck2, ArrowRight } from 'lucide-react';
-import type { CaseRecord } from '../domain/types';
+import { Cpu, EyeOff, Calculator, UserCheck, Cloud, FileCheck2, ArrowRight, Sparkles } from 'lucide-react';
+import type { CaseRecord, TelemetryEvent } from '../domain/types';
 
 interface HandoffStripProps {
   activeCase: CaseRecord;
-  /** The cloud step was tried and failed. */
-  cloudFailed: boolean;
   busyCloud: boolean;
   online: boolean;
   onOpenLedger: () => void;
@@ -29,19 +27,35 @@ function kb(bytes: number): string {
  * The on-device / cloud handoff for this case, built from the privacy ledger: which steps ran on this
  * device, where the person's approval sits, what (if anything) went to cloud Gemini, and how much.
  */
-export function HandoffStrip({ activeCase, cloudFailed, busyCloud, online, onOpenLedger }: HandoffStripProps) {
+export function HandoffStrip({ activeCase, busyCloud, online, onOpenLedger }: HandoffStripProps) {
   const triage = activeCase.triage;
   if (!triage) return null;
+  // Newest first. Every state below comes from what actually ran (the ledger), never from configuration.
   const events = activeCase.telemetry;
-  const research = events.find((e) => e.operation.startsWith('Rules research'));
-  const simplify = events.find((e) => e.operation.startsWith('Plain-Language'));
+  const isResearch = (e: TelemetryEvent) => e.operation.startsWith('Rules research');
+  const isExplain = (e: TelemetryEvent) => e.operation.startsWith('Plain-Language');
+  const toCloudAi = (e: TelemetryEvent) => e.egress?.destination === 'firebase_ai_cloud';
+
+  const researchOk = events.find((e) => isResearch(e) && toCloudAi(e) && e.outcome !== 'failed');
+  const researched = Boolean(researchOk && activeCase.grounded);
+  const researchFailed = !researched && events.find(isResearch)?.outcome === 'failed';
+  const queued = !researched && (events.find(isResearch)?.actualSource === 'queued_offline' || activeCase.queuedForCloudSync);
+  const researchBytes = events.filter((e) => isResearch(e) && toCloudAi(e)).reduce((n, e) => n + (e.egress?.bytes ?? 0), 0);
+
+  const explainOnDevice = events.find((e) => isExplain(e) && e.actualSource === 'on_device' && e.outcome !== 'failed');
+  const explainCloud = events.filter((e) => isExplain(e) && toCloudAi(e));
+  const explainCloudOk = explainCloud.find((e) => e.outcome !== 'failed');
+  const explainBytes = explainCloud.reduce((n, e) => n + (e.egress?.bytes ?? 0), 0);
+
   const hidden = triage.entities.filter((e) => e.enabled).length;
   const sentBytes = events.reduce(
     (n, e) => n + (e.egress && e.egress.destination !== 'none' ? e.egress.bytes : 0),
     0
   );
-  const researched = research && research.actualSource === 'in_cloud';
-  const queued = research?.actualSource === 'queued_offline' || activeCase.queuedForCloudSync;
+  const approvedSomething = sentBytes > 0 || queued;
+  const grounding = activeCase.grounded?.groundingStatus;
+  const researchEngine =
+    grounding === 'web_grounded' ? 'Gemini + Google Search' : grounding === 'search_unavailable' ? 'Gemini, no web search' : 'Gemini, no web sources';
 
   const nodes: Node[] = [
     {
@@ -64,10 +78,7 @@ export function HandoffStrip({ activeCase, cloudFailed, busyCloud, online, onOpe
       id: 'answer',
       zone: 'device',
       title: 'Work out your answer',
-      detail:
-        simplify?.actualSource === 'on_device'
-          ? 'Exact math + Nano wording'
-          : 'Exact math, no AI',
+      detail: explainOnDevice ? 'Exact math + Nano wording' : 'Exact math, no AI',
       state: 'done',
       icon: Calculator,
     },
@@ -75,37 +86,54 @@ export function HandoffStrip({ activeCase, cloudFailed, busyCloud, online, onOpe
       id: 'approve',
       zone: 'gate',
       title: 'You approve',
-      detail: researched || queued ? 'De-identified brief only' : 'Nothing leaves until you do',
-      state: researched || queued ? 'done' : 'waiting',
+      detail: approvedSomething ? 'De-identified text only' : 'Nothing leaves until you do',
+      state: approvedSomething ? 'done' : 'waiting',
       icon: UserCheck,
     },
+  ];
+
+  if (explainCloud.length > 0) {
+    nodes.push({
+      id: 'explain',
+      zone: 'cloud',
+      title: 'Explain it simply',
+      detail: explainCloudOk
+        ? `Gemini Flash-Lite (Nano unavailable) · ${kb(explainBytes)} sent`
+        : `Tried · no answer · ${kb(explainBytes)} sent`,
+      state: explainCloudOk ? 'done' : 'failed',
+      icon: Sparkles,
+    });
+  }
+
+  nodes.push(
     {
       id: 'research',
       zone: 'cloud',
       title: 'Research the rules',
       detail: researched
-        ? `Gemini + Google Search · ${kb(research!.egress?.bytes ?? 0)} sent`
+        ? `${researchEngine} · ${kb(researchBytes)} sent`
         : busyCloud
           ? 'Gemini is working…'
-          : queued
-            ? 'Queued until you’re online'
-            : cloudFailed
-              ? 'Didn’t run — not needed'
+          : researchFailed
+            ? `Tried · no answer · ${kb(researchBytes)} sent`
+            : queued
+              ? 'Queued until you’re online'
               : online
                 ? 'Optional'
                 : 'Offline — can wait',
-      state: researched ? 'done' : busyCloud ? 'running' : cloudFailed ? 'failed' : queued ? 'waiting' : 'skipped',
+      state: researched ? 'done' : busyCloud ? 'running' : researchFailed ? 'failed' : queued ? 'waiting' : 'skipped',
       icon: Cloud,
     },
     {
       id: 'check',
       zone: 'device',
       title: 'Check the letter',
-      detail: researched ? 'Every figure in Gemini’s draft' : 'Every amount and date',
-      state: 'done',
+      // Runs when the letter is made (Step 4) — shown as still to come, not as done
+      detail: researched ? 'Every figure, incl. Gemini’s draft' : 'Every amount, date, and link',
+      state: 'waiting',
       icon: FileCheck2,
-    },
-  ];
+    }
+  );
 
   return (
     <section className="handoff" aria-labelledby="handoff-title">

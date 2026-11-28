@@ -6,7 +6,7 @@ import {
   type RequestOptions,
 } from 'firebase/ai';
 import { getFirebaseServices } from '../lib/firebase';
-import { formatFirebaseCloudError } from '../lib/cloudErrors';
+import { formatFirebaseCloudError, withAttempts } from '../lib/cloudErrors';
 import {
   AirlockViolationError,
   applyAirlockRedactions,
@@ -80,6 +80,46 @@ async function cloudEgress(payload: string): Promise<EgressRecord> {
 }
 
 const NO_EGRESS: EgressRecord = { destination: 'none', bytes: 0 };
+
+let telemetrySeq = 0;
+/** Unique even when two ledger entries are written in the same millisecond (attempt + retry). */
+function telemetryId(): string {
+  telemetrySeq += 1;
+  return `tel_${Date.now()}_${telemetrySeq}`;
+}
+
+/**
+ * A ledger entry for a call that was attempted but produced no answer. If the request was sent to the
+ * cloud (it was, unless the on-device model handled it), the bytes are counted: a refused request still
+ * left the device, and the ledger must never say "nothing was sent" when something was.
+ */
+async function failedAttempt(params: {
+  operation: string;
+  requestedMode: TelemetryEvent['requestedMode'];
+  model: string;
+  prompt: string;
+  started: number;
+  entities: PiiEntity[];
+  reason: string;
+  sentToCloud: boolean;
+}): Promise<TelemetryEvent> {
+  return {
+    id: telemetryId(),
+    timestamp: new Date().toISOString(),
+    operation: params.operation,
+    requestedMode: params.requestedMode,
+    actualSource: params.sentToCloud ? 'in_cloud' : 'on_device',
+    outcome: 'failed',
+    model: params.model,
+    latencyMs: Math.round(performance.now() - params.started),
+    approxTokens: approxTokens(params.prompt),
+    piiItemsWithheld: params.entities.filter((e) => e.enabled).length,
+    note: params.sentToCloud
+      ? `No answer came back: ${params.reason} The de-identified request was sent, so it is counted here.`
+      : `The on-device attempt failed: ${params.reason} Nothing left this device.`,
+    egress: params.sentToCloud ? await cloudEgress(params.prompt) : NO_EGRESS,
+  };
+}
 
 function getLanguageModelApi(): LanguageModelGlobal | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -476,6 +516,15 @@ export async function runLocalAirlockTriage(
   return { triage, telemetry, updatedDocuments: workingDocs };
 }
 
+/**
+ * The exact text the plain-language step sends to a model. Exported so the UI can show how much would
+ * leave the device — and ask first — when Gemini Nano isn't available and the cloud would answer.
+ */
+export function buildPlainLanguagePrompt(sanitizedText: string): string {
+  const safeSummaryInput = neutralizeSummaryTags(sanitizedText);
+  return `Rewrite the following anonymized notice summary in calm, clear 6th-grade English with 3 short bullet points telling the person what matters most and what to do next. Keep all placeholder tokens like [PERSON_1] or [ID_1] unchanged:\n\n<UNTRUSTED_SUMMARY>\n${safeSummaryInput.slice(0, 8000)}\n</UNTRUSTED_SUMMARY>`;
+}
+
 export async function runPlainLanguageSimplify(
   sanitizedText: string,
   entities: PiiEntity[]
@@ -493,7 +542,7 @@ export async function runPlainLanguageSimplify(
     return {
       simplified: `${reason} Your deterministic triage summary above remains fully active offline.`,
       telemetry: {
-        id: `tel_${Date.now()}`,
+        id: telemetryId(),
         timestamp: new Date().toISOString(),
         operation: 'Plain-Language Rewrite (PREFER_ON_DEVICE)',
         requestedMode: 'prefer_on_device',
@@ -509,9 +558,9 @@ export async function runPlainLanguageSimplify(
     };
   }
 
-  const safeSummaryInput = neutralizeSummaryTags(sanitizedText);
-  const prompt = `Rewrite the following anonymized notice summary in calm, clear 6th-grade English with 3 short bullet points telling the person what matters most and what to do next. Keep all placeholder tokens like [PERSON_1] or [ID_1] unchanged:\n\n<UNTRUSTED_SUMMARY>\n${safeSummaryInput.slice(0, 8000)}\n</UNTRUSTED_SUMMARY>`;
+  const prompt = buildPlainLanguagePrompt(sanitizedText);
   assertNoRawPii(prompt, entities);
+  const willUseDevice = cap.textAvailability === 'available';
 
   const model = policyModel(
     ai,
@@ -525,15 +574,32 @@ export async function runPlainLanguageSimplify(
     { timeout: 25000 }
   );
 
+  const attemptOf = async (error: Error, sentToCloud: boolean) =>
+    withAttempts(error, [
+      await failedAttempt({
+        operation: 'Plain-Language Rewrite (PREFER_ON_DEVICE)',
+        requestedMode: 'prefer_on_device',
+        model: sentToCloud ? 'gemini-3.5-flash-lite (Cloud Fallback)' : 'Gemini Nano 4 (On-Device)',
+        prompt,
+        started,
+        entities,
+        reason: error.message,
+        sentToCloud,
+      }),
+    ]);
+
   let res;
   try {
     res = await model.generateContent(prompt);
   } catch (err) {
-    throw formatFirebaseCloudError(err, {
-      operation: 'The simpler explanation',
-      timeoutSec: 25,
-      offlineFallback: 'Your answer above is complete without it.',
-    });
+    throw await attemptOf(
+      formatFirebaseCloudError(err, {
+        operation: 'The simpler explanation',
+        timeoutSec: 25,
+        offlineFallback: 'Your answer above is complete without it.',
+      }),
+      !willUseDevice
+    );
   }
   const latencyMs = Math.round(performance.now() - started);
   const actualSource = res.response.inferenceSource === 'on_device' ? 'on_device' : 'in_cloud';
@@ -542,10 +608,13 @@ export async function runPlainLanguageSimplify(
   try {
     simplifiedText = res.response.text().trim();
   } catch (err) {
-    throw formatFirebaseCloudError(err, {
-      operation: 'The simpler explanation',
-      offlineFallback: 'Your answer above is complete without it.',
-    });
+    throw await attemptOf(
+      formatFirebaseCloudError(err, {
+        operation: 'The simpler explanation',
+        offlineFallback: 'Your answer above is complete without it.',
+      }),
+      actualSource === 'in_cloud'
+    );
   }
   if (!simplifiedText) {
     throw new Error(
@@ -556,7 +625,7 @@ export async function runPlainLanguageSimplify(
   return {
     simplified: simplifiedText,
     telemetry: {
-      id: `tel_${Date.now()}`,
+      id: telemetryId(),
       timestamp: new Date().toISOString(),
       operation: 'Plain-Language Rewrite (PREFER_ON_DEVICE)',
       requestedMode: 'prefer_on_device',
@@ -568,6 +637,10 @@ export async function runPlainLanguageSimplify(
       latencyMs,
       approxTokens: approxTokens(prompt),
       piiItemsWithheld: entities.filter((e) => e.enabled).length,
+      note:
+        actualSource === 'on_device'
+          ? 'Ran on Gemini Nano in this browser. Nothing left the device.'
+          : 'Gemini Nano was not available in this browser, so cloud Gemini answered — after you approved sending the de-identified text.',
       egress: actualSource === 'on_device' ? NO_EGRESS : await cloudEgress(prompt),
     },
   };
@@ -660,7 +733,7 @@ export async function runCloudGroundedSynthesis(params: {
   entities: PiiEntity[];
   /** Locally verified facts (from the deterministic assessment) the draft must rely on. */
   verifiedFacts?: string[];
-}): Promise<{ synthesis: GroundedSynthesis; telemetry: TelemetryEvent }> {
+}): Promise<{ synthesis: GroundedSynthesis; telemetry: TelemetryEvent; failedAttempts: TelemetryEvent[] }> {
   const started = performance.now();
   const safeJurisdiction = neutralizePromptInjectionTags(normalizeForPrivacy(params.jurisdiction)).slice(0, 100);
   const jurisdictionLeaks = detectDeterministicPii(safeJurisdiction);
@@ -775,6 +848,20 @@ ${outboundBrief}
       { timeout: 45000 }
     );
 
+  const researchAttempt = (attemptPrompt: string, withSearch: boolean, reason: string) =>
+    failedAttempt({
+      operation: 'Rules research & next steps (ONLY_IN_CLOUD)',
+      requestedMode: 'only_in_cloud',
+      model: withSearch ? `${CLOUD_RESEARCH_MODEL} + Google Search` : `${CLOUD_RESEARCH_MODEL} (no Search)`,
+      prompt: attemptPrompt,
+      started,
+      entities: params.entities,
+      reason,
+      sentToCloud: true,
+    });
+  /** Attempts that left the device but returned nothing; recorded in the ledger either way. */
+  const failedAttempts: TelemetryEvent[] = [];
+
   let result;
   let sentPrompt = prompt;
   let searchUnavailable = false;
@@ -782,6 +869,9 @@ ${outboundBrief}
     result = await buildResearchModel(true).generateContent(prompt);
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
+    failedAttempts.push(
+      await researchAttempt(prompt, true, formatFirebaseCloudError(err, { operation: 'Rules research' }).message)
+    );
     if (/429|resource.?exhausted|quota|search|grounding|tool/i.test(rawMsg) && !/app.?check|401|403/i.test(rawMsg)) {
       // Google Search grounding can be unavailable on the no-billing tier. Retry honestly without it,
       // with structured output, and record that the answer is NOT web-verified.
@@ -794,18 +884,23 @@ ${outboundBrief}
         sentPrompt = ungroundedPrompt;
         searchUnavailable = true;
       } catch (fallbackErr) {
-        throw formatFirebaseCloudError(fallbackErr, {
+        const formatted = formatFirebaseCloudError(fallbackErr, {
           operation: 'Rules research',
           timeoutSec: 45,
           offlineFallback: 'Your answer and response letter don’t need it.',
         });
+        failedAttempts.push(await researchAttempt(ungroundedPrompt, false, formatted.message));
+        throw withAttempts(formatted, failedAttempts.reverse());
       }
     } else {
-      throw formatFirebaseCloudError(err, {
-        operation: 'Rules research',
-        timeoutSec: 45,
-        offlineFallback: 'Your answer and response letter don’t need it.',
-      });
+      throw withAttempts(
+        formatFirebaseCloudError(err, {
+          operation: 'Rules research',
+          timeoutSec: 45,
+          offlineFallback: 'Your answer and response letter don’t need it.',
+        }),
+        failedAttempts
+      );
     }
   }
 
@@ -813,14 +908,19 @@ ${outboundBrief}
   try {
     rawText = result.response.text();
   } catch (err) {
-    throw new Error(
+    const blocked = new Error(
       `Cloud research response was blocked or empty (${err instanceof Error ? err.message : 'safety filter'}). Your on-device results and response letter are still available.`
     );
+    throw withAttempts(blocked, [
+      await researchAttempt(sentPrompt, !searchUnavailable, blocked.message),
+      ...failedAttempts,
+    ]);
   }
   if (!rawText.trim()) {
-    throw new Error(
+    const empty = new Error(
       'Cloud research returned an empty response. Your on-device results and response letter are still available.'
     );
+    throw withAttempts(empty, [await researchAttempt(sentPrompt, !searchUnavailable, empty.message), ...failedAttempts]);
   }
   const parsed = extractJsonObject(rawText);
 
@@ -910,8 +1010,9 @@ ${outboundBrief}
 
   return {
     synthesis,
+    failedAttempts,
     telemetry: {
-      id: `tel_${Date.now()}`,
+      id: telemetryId(),
       timestamp: new Date().toISOString(),
       operation: 'Rules research & next steps (ONLY_IN_CLOUD)',
       requestedMode: 'only_in_cloud',

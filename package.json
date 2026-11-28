@@ -2,7 +2,7 @@
   "name": "shielddocket",
   "private": true,
   "version": "1.0.0",
-  "description": "ShieldDocket — Privacy-First Civic, Tenant & Worker Rights Airlock built with Firebase AI Logic Hybrid Inference",
+  "description": "ShieldDocket \u2014 Privacy-First Civic, Tenant & Worker Rights Airlock built with Firebase AI Logic Hybrid Inference",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:live": "node scripts/verify-live-firebase.mjs",
-    "check:env": "node scripts/check-firebase-readiness.mjs"
+    "check:env": "node scripts/check-firebase-readiness.mjs",
+    "appcheck:dev-token": "node scripts/setup-appcheck-debug-token.mjs"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.0",

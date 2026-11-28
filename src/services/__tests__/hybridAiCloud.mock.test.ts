@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { errorDetail } from '../../lib/cloudErrors';
+import { attemptsOf, errorDetail } from '../../lib/cloudErrors';
 
 const mockGenerateContent = vi.fn();
 
@@ -30,7 +30,7 @@ vi.mock('../../lib/firebase', () => ({
   }),
 }));
 
-import { runCloudGroundedSynthesis, runPlainLanguageSimplify } from '../hybridAi';
+import { buildPlainLanguagePrompt, runCloudGroundedSynthesis, runPlainLanguageSimplify } from '../hybridAi';
 
 describe('runCloudGroundedSynthesis — mocked Firebase AI cloud response matrix', () => {
   beforeEach(() => {
@@ -296,5 +296,67 @@ describe('runCloudGroundedSynthesis — mocked Firebase AI cloud response matrix
     expect(lastSentPrompt).not.toContain('Maria L. Alvarez');
     expect(lastSentPrompt).not.toContain('123-45-6789');
     expect(lastSentPrompt).not.toContain('maria.alvarez@example.org');
+  });
+});
+
+describe('privacy ledger never under-reports a cloud request that got no answer', () => {
+  beforeEach(() => {
+    mockGenerateContent.mockReset();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  const baseParams = {
+    sanitizedDocuments: [{ name: 'notice.txt', sanitizedText: 'Notice for [PERSON_1], case [ID_1].' }],
+    deadlines: [],
+    mathFindings: [],
+    track: 'benefits' as const,
+    jurisdiction: 'Columbus, Ohio',
+    entities: [],
+  };
+
+  it('an App Check rejection still records the de-identified bytes that were sent', async () => {
+    mockGenerateContent.mockRejectedValueOnce(new Error('[401] App Check token is invalid'));
+    const err = await runCloudGroundedSynthesis(baseParams).catch((e: unknown) => e);
+    const attempts = attemptsOf(err);
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0].outcome).toBe('failed');
+    expect(attempts[0].egress?.destination).toBe('firebase_ai_cloud');
+    expect(attempts[0].egress?.bytes).toBe(new TextEncoder().encode(String(mockGenerateContent.mock.calls[0][0])).length);
+    expect(attempts[0].egress?.payload).toContain('[PERSON_1]');
+    expect(attempts[0].note).toMatch(/was sent, so it is counted/);
+  });
+
+  it('when Search grounding fails and the ungrounded retry answers, both requests are in the ledger', async () => {
+    mockGenerateContent
+      .mockRejectedValueOnce(new Error('429 You exceeded your current quota (google_search tool)'))
+      .mockResolvedValueOnce({
+        response: {
+          text: () => JSON.stringify({ situationOverview: 'ok', actionChecklist: [], draftResponseLetterTemplate: '' }),
+          candidates: [],
+        },
+      });
+    const res = await runCloudGroundedSynthesis(baseParams);
+    expect(res.synthesis.groundingStatus).toBe('search_unavailable');
+    expect(res.failedAttempts).toHaveLength(1);
+    expect(res.failedAttempts[0].model).toMatch(/Google Search/);
+    expect(res.failedAttempts[0].egress?.bytes).toBeGreaterThan(0);
+    expect(res.telemetry.egress?.bytes).toBeGreaterThan(0);
+    expect(res.telemetry.id).not.toBe(res.failedAttempts[0].id);
+  });
+
+  it('a failed cloud fallback for the plain-language step is recorded; nothing is recorded as sent on-device', async () => {
+    mockGenerateContent.mockRejectedValueOnce(new Error('[401] App Check token is invalid'));
+    const err = await runPlainLanguageSimplify('Summary for [PERSON_1].', []).catch((e: unknown) => e);
+    const attempts = attemptsOf(err);
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0].egress?.destination).toBe('firebase_ai_cloud');
+    expect(attempts[0].egress?.payload).toBe(buildPlainLanguagePrompt('Summary for [PERSON_1].'));
+  });
+
+  it('errors raised before any request (offline) carry no ledger entry', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const err = await runCloudGroundedSynthesis(baseParams).catch((e: unknown) => e);
+    expect(attemptsOf(err)).toEqual([]);
+    expect(mockGenerateContent).not.toHaveBeenCalled();
   });
 });

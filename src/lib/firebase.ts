@@ -43,9 +43,60 @@ export function resetFirebaseServicesCacheForTest(): void {
   cachedServices = null;
 }
 
-function readEnv(key: string): string {
-  const env = import.meta.env as Record<string, string | undefined>;
-  return (env[key] ?? '').trim();
+type EnvKey =
+  | 'VITE_FIREBASE_API_KEY'
+  | 'VITE_FIREBASE_PROJECT_ID'
+  | 'VITE_FIREBASE_APP_ID'
+  | 'VITE_FIREBASE_AUTH_DOMAIN'
+  | 'VITE_FIREBASE_STORAGE_BUCKET'
+  | 'VITE_FIREBASE_MESSAGING_SENDER_ID'
+  | 'VITE_RECAPTCHA_ENTERPRISE_SITE_KEY'
+  | 'VITE_RECAPTCHA_V3_SITE_KEY'
+  | 'VITE_APPCHECK_DEBUG_TOKEN'
+  | 'VITE_USE_FIREBASE_EMULATORS';
+
+/**
+ * Static property reads only. A dynamic `import.meta.env[key]` makes Vite inline the WHOLE env object
+ * into the production bundle — including the App Check debug token from .env.local, which would
+ * publish a live credential on deploy. Dev-only values are read behind `import.meta.env.DEV`, which
+ * Vite replaces with `false` in production builds so the minifier drops them (enforced at build time
+ * by the bundle guard in vite.config.ts).
+ */
+function readEnv(key: EnvKey): string {
+  let value: string | undefined;
+  switch (key) {
+    case 'VITE_FIREBASE_API_KEY':
+      value = import.meta.env.VITE_FIREBASE_API_KEY;
+      break;
+    case 'VITE_FIREBASE_PROJECT_ID':
+      value = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+      break;
+    case 'VITE_FIREBASE_APP_ID':
+      value = import.meta.env.VITE_FIREBASE_APP_ID;
+      break;
+    case 'VITE_FIREBASE_AUTH_DOMAIN':
+      value = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
+      break;
+    case 'VITE_FIREBASE_STORAGE_BUCKET':
+      value = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET;
+      break;
+    case 'VITE_FIREBASE_MESSAGING_SENDER_ID':
+      value = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
+      break;
+    case 'VITE_RECAPTCHA_ENTERPRISE_SITE_KEY':
+      value = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY;
+      break;
+    case 'VITE_RECAPTCHA_V3_SITE_KEY':
+      value = import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY;
+      break;
+    case 'VITE_APPCHECK_DEBUG_TOKEN':
+      value = import.meta.env.DEV ? import.meta.env.VITE_APPCHECK_DEBUG_TOKEN : undefined;
+      break;
+    case 'VITE_USE_FIREBASE_EMULATORS':
+      value = import.meta.env.DEV ? import.meta.env.VITE_USE_FIREBASE_EMULATORS : undefined;
+      break;
+  }
+  return (typeof value === 'string' ? value : '').trim();
 }
 
 export function isPlaceholderOrInvalidEnv(value: string): boolean {
@@ -156,18 +207,20 @@ export function getFirebaseServices(): FirebaseServices {
       delete (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: unknown }).FIREBASE_APPCHECK_DEBUG_TOKEN;
     }
 
+    // Token refresh is off: an App Check token is fetched only when a cloud step actually runs, so opening
+    // the app does not contact App Check. (A reCAPTCHA provider still loads Google's reCAPTCHA script.)
     try {
       if (siteKey) {
         appCheck = initializeAppCheck(app, {
           provider: new ReCaptchaEnterpriseProvider(siteKey),
-          isTokenAutoRefreshEnabled: true,
+          isTokenAutoRefreshEnabled: false,
         });
         appCheckActive = true;
         appCheckMode = parsedDebugToken !== null ? 'debug-token' : 'recaptcha-enterprise';
       } else if (v3Key) {
         appCheck = initializeAppCheck(app, {
           provider: new ReCaptchaV3Provider(v3Key),
-          isTokenAutoRefreshEnabled: true,
+          isTokenAutoRefreshEnabled: false,
         });
         appCheckActive = true;
         appCheckMode = parsedDebugToken !== null ? 'debug-token' : 'recaptcha-v3';
@@ -179,7 +232,7 @@ export function getFirebaseServices(): FirebaseServices {
               throw new Error('App Check localhost debug mode active.');
             },
           }),
-          isTokenAutoRefreshEnabled: true,
+          isTokenAutoRefreshEnabled: false,
         });
         appCheckActive = true;
         appCheckMode = 'debug-token';

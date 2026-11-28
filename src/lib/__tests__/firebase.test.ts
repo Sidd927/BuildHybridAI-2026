@@ -114,6 +114,8 @@ describe('firebase readiness & App Check diagnostics', () => {
     expect((self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: unknown }).FIREBASE_APPCHECK_DEBUG_TOKEN).toBe(true);
     expect(mockInitializeAppCheck).toHaveBeenCalledTimes(1);
     expect(svc.statusNote).toContain('App Check Debug Token (Live Project)');
+    // No background token refresh: App Check is contacted only when a cloud step runs
+    expect(mockInitializeAppCheck.mock.calls[0][1]).toMatchObject({ isTokenAutoRefreshEnabled: false });
   });
 
   it('supports explicit UUID debug token strings and ignores VITE_APPCHECK_DEBUG_TOKEN=false', () => {

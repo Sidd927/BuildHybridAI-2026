@@ -17,6 +17,10 @@
     display: none !important;
   }
 
+  .print-only {
+    display: block !important;
+  }
+
   .app-shell,
   .app-shell.inspector-collapsed {
     display: block !important;

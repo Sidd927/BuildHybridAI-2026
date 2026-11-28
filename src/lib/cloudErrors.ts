@@ -1,3 +1,5 @@
+import type { TelemetryEvent } from '../domain/types';
+
 const SECRET_LIKE_FRAGMENT = /\b(?:AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]{10,})\b/g;
 
 function sanitizeErrorFragment(raw: string): string {
@@ -10,6 +12,8 @@ function sanitizeErrorFragment(raw: string): string {
  */
 export class CloudStepError extends Error {
   readonly detail: string;
+  /** Ledger entries for attempts that were made before the failure (requests that left the device). */
+  attempts: TelemetryEvent[] = [];
   constructor(message: string, detail: string) {
     super(message);
     this.name = 'CloudStepError';
@@ -20,6 +24,18 @@ export class CloudStepError extends Error {
 /** Technical detail for an error, when it has one. */
 export function errorDetail(err: unknown): string | null {
   return err instanceof CloudStepError ? err.detail : null;
+}
+
+/** Ledger entries for failed attempts carried by an error, so the privacy ledger never under-reports. */
+export function attemptsOf(err: unknown): TelemetryEvent[] {
+  return err instanceof CloudStepError ? err.attempts : [];
+}
+
+/** Attaches failed-attempt ledger entries to an error (wrapping non-CloudStepErrors). */
+export function withAttempts(err: Error, attempts: TelemetryEvent[]): CloudStepError {
+  const out = err instanceof CloudStepError ? err : new CloudStepError(err.message, err.message);
+  out.attempts = [...attempts, ...out.attempts];
+  return out;
 }
 
 /**
@@ -47,7 +63,7 @@ export function formatFirebaseCloudError(
 
   if (/app.?check|401|403|unauthenticated|appcheck/i.test(safeMessage)) {
     return make(
-      `${options.operation} was turned away by the cloud service’s security check (Firebase App Check), so it didn’t run.`,
+      `${options.operation} was turned away by the cloud service’s security check (Firebase App Check).`,
       'register an App Check debug token for local development, or a reCAPTCHA Enterprise/v3 site key for the hosted app (VITE_RECAPTCHA_ENTERPRISE_SITE_KEY or VITE_RECAPTCHA_V3_SITE_KEY), in Firebase Console → App Check.'
     );
   }
