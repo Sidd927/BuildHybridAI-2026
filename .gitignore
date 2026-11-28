@@ -26,3 +26,6 @@ ui-debug.log
 .claude/
 *.tsbuildinfo
 *-debug.log
+
+# Large demo video (upload to YouTube; not committed)
+submission-assets/

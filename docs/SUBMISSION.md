@@ -3,8 +3,14 @@
 **Name:** ShieldDocket
 **Tagline:** Answer the notice. Keep your identity.
 **Platform:** Web (Chrome) — Gemini Nano via Firebase AI Logic hybrid inference
-**Repository:** _(public GitHub URL)_ · **License:** Apache-2.0
-**Live demo:** _(Firebase Hosting URL)_ · **Video:** _(YouTube URL, ≤ 3 min)_
+**Repository:** https://github.com/Sidd927/BuildHybridAI-2026 _(public; push pending)_ · **License:** Apache-2.0
+**Live demo:** _(https://shielddocket-2026.web.app once deployed)_ · **Video:** _(YouTube URL — upload `submission-assets/ShieldDocket_demo.mp4`, 2:52, with `ShieldDocket_demo.en.srt` as English captions)_
+
+**Short description (≤ 200 chars):** A privacy-first paperwork assistant: reads Medicaid, eviction, and pay documents on your device, asks instead of guessing, and sends only approved, de-identified text to cloud AI.
+
+**Screenshots** (`docs/screenshots/`, real app, made-up data): `01-landing`, `02-live-privacy-check-guard-blocked`, `03-answer-first-evidence-linked`, `04-handoff-and-cloud-approval`, `05-privacy-check-what-cloud-sees`, `06-letter-figure-check`, `07-ask-dont-guess-confirm`, `08-mobile-answer`.
+
+**What the video shows, honestly:** everything is the real app (production build) with made-up data. It was recorded in Chrome without Gemini Nano, so on-device steps use the built-in rule engine, and cloud steps are shown up to the approval gate — the video does not claim a live Nano or cloud Gemini response.
 
 ---
 
